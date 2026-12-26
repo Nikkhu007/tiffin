@@ -194,14 +194,6 @@ export default function StudentDashboardPage() {
     if (!res.ok) showToast("Could not mark reminder read", "error");
   };
 
-  const signOut = async () => {
-    try {
-      await fetch("/api/auth/signout", { method: "POST" });
-    } finally {
-      window.location.href = "/login";
-    }
-  };
-
   const statusStyle: Record<SubDay["status"], string> = {
     scheduled: "bg-brand-soft text-brand",
     delivered: "bg-accent-soft text-accent",
@@ -220,9 +212,6 @@ export default function StudentDashboardPage() {
           Skip any scheduled day before 9:00 PM IST the evening before for instant credit.
         </p>
       </div>
-      <button type="button" onClick={signOut} className="btn-secondary min-h-[40px] px-4 text-xs">
-        Sign out
-      </button>
     </header>
   );
 
