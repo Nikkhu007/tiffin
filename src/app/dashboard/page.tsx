@@ -6,7 +6,6 @@ import { EmptyState, ErrorState, SkeletonList } from "@/components/States";
 import { useToast } from "@/components/ToastProvider";
 import { formatInr } from "@/lib/money";
 import { formatLocalDate } from "@/lib/security";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import { loadRazorpayCheckoutScript, type RazorpaySuccessResponse } from "@/lib/razorpay-client";
 
 interface SubDay {
@@ -197,10 +196,8 @@ export default function StudentDashboardPage() {
 
   const signOut = async () => {
     try {
-      const sb = createSupabaseBrowserClient();
-      await sb.auth.signOut();
-      window.location.href = "/login";
-    } catch {
+      await fetch("/api/auth/signout", { method: "POST" });
+    } finally {
       window.location.href = "/login";
     }
   };

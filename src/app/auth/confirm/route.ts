@@ -1,17 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseRouteClient,
+  ensureUserProfile,
+  resolveAppOrigin,
+} from "@/lib/auth-helpers";
 import { log } from "@/lib/logger";
+
+export const dynamic = "force-dynamic";
 
 /**
  * Token-hash confirmation endpoint.
  *
  * The sign-in email links here with a token_hash instead of a PKCE code, so the
  * link can be opened on any device or browser: the token is verified server-side
- * and the session cookie is set on whatever browser followed the link.
+ * and the session cookie is set directly on the redirect response.
  */
 export async function GET(req: NextRequest) {
-  const { searchParams, origin } = new URL(req.url);
+  const { searchParams } = new URL(req.url);
+  const origin = resolveAppOrigin(req);
   const tokenHash = searchParams.get("token_hash");
   const rawType = searchParams.get("type") || "email";
   const requested = searchParams.get("next") || "/dashboard";
@@ -31,17 +38,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${origin}/login?error=missing_token`);
   }
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+  const client = createSupabaseRouteClient(req);
+  if (!client) {
     return NextResponse.redirect(`${origin}/login?error=supabase_unconfigured`);
   }
 
-  const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type });
-  if (error) {
-    log("warn", "auth_confirm_failed", { error: error.message, type });
-    return NextResponse.redirect(`${origin}/login?error=link_invalid_or_expired`);
+  const { data, error } = await client.supabase.auth.verifyOtp({ token_hash: tokenHash, type });
+  if (error || !data.user) {
+    log("warn", "auth_confirm_failed", { error: error?.message ?? "no_user", type });
+    return client.applyCookies(NextResponse.redirect(`${origin}/login?error=link_invalid_or_expired`));
   }
 
-  log("info", "auth_confirm_signed_in", { userId: data.user?.id, type });
-  return NextResponse.redirect(`${origin}${next}`);
+  await ensureUserProfile(data.user);
+  log("info", "auth_confirm_signed_in", { userId: data.user.id, type });
+  return client.applyCookies(NextResponse.redirect(`${origin}${next}`));
 }

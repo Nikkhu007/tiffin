@@ -20,6 +20,16 @@ export const otpVerifySchema = z.object({
   token: z.string().trim().regex(/^\d{6}$/, "OTP must be 6 digits"),
 });
 
+export const emailOtpVerifySchema = z.object({
+  email: emailSchema,
+  token: z.string().trim().regex(/^\d{6,8}$/, "Enter the 6-to-8 digit code from your email"),
+});
+
+export const sessionSetSchema = z.object({
+  access_token: z.string().trim().min(10, "Missing access token").max(8192),
+  refresh_token: z.string().trim().min(6, "Missing refresh token").max(4096),
+});
+
 export const kitchenCreateSchema = z.object({
   name: z.string().trim().min(2, "Kitchen name is required").max(80),
   description: z.string().trim().max(400).optional(),

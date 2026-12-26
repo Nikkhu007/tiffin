@@ -1,21 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 /**
  * Landing page for an email sign-in link opened on any device.
  *
  * The link arrives with the session tokens in the URL fragment (implicit flow),
  * so this page can be opened on a phone even if the link was requested on a
- * laptop. It stores the session as cookies through the SSR browser client and
- * then hard-navigates, so the server sees the session on the next request.
+ * laptop. It strips the fragment immediately and sends the tokens to
+ * `/api/auth/session` so the server sets httpOnly, SameSite=Lax cookies and
+ * syncs the `public.users` row before navigating to `/dashboard`.
  */
 export default function ImplicitAuthPage() {
   const [error, setError] = useState<string | null>(null);
+  const startedRef = useRef(false);
 
   useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+
     const run = async () => {
       const hash = window.location.hash.startsWith("#")
         ? window.location.hash.slice(1)
@@ -40,13 +44,21 @@ export default function ImplicitAuthPage() {
       }
 
       try {
-        const supabase = createSupabaseBrowserClient();
-        const { error: sessionError } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
+        const res = await fetch("/api/auth/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          }),
         });
-        if (sessionError) {
-          setError("This sign-in link has expired or was already used. Request a new link.");
+        if (!res.ok) {
+          const json = await res.json().catch(() => ({}));
+          setError(
+            typeof json.error === "string"
+              ? json.error
+              : "This sign-in link has expired or was already used. Request a new link."
+          );
           return;
         }
         window.location.replace("/dashboard");
