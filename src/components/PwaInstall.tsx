@@ -39,7 +39,7 @@ export function PwaInstall() {
         await deferred.userChoice;
         setDeferred(null);
       }}
-      className="fixed bottom-4 right-4 z-50 rounded-full bg-brand px-4 py-2 text-sm font-semibold text-white shadow-lg hover:bg-brand-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft"
+      className="btn-primary fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 shadow-lift md:bottom-6 md:right-6"
     >
       Install app
     </button>

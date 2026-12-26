@@ -1,6 +1,6 @@
 /* Tiffin service worker: installable app + offline fallback.
    Never caches API, auth or payment traffic. */
-const VERSION = "tiffin-v1";
+const VERSION = "tiffin-v2";
 const STATIC_CACHE = `${VERSION}-static`;
 const PAGE_CACHE = `${VERSION}-pages`;
 const PRECACHE = ["/", "/offline.html", "/icons/icon-192.png", "/icons/icon-512.png"];

@@ -55,21 +55,21 @@ export default function ImplicitAuthPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-sm rounded-2xl border border-border bg-surface p-6 text-center shadow-sm">
+    <div className="card mx-auto mt-4 max-w-md p-8 text-center sm:mt-10">
       {error ? (
         <>
-          <h1 className="text-lg font-bold text-ink">Sign-in link problem</h1>
+          <h1 className="text-xl font-bold text-ink">Sign-in link problem</h1>
           <p className="mt-2 text-sm text-danger">{error}</p>
           <Link
             href="/login"
-            className="mt-4 inline-block w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover"
+            className="btn-primary mt-6 min-h-[48px] w-full text-base"
           >
             Request a new link
           </Link>
         </>
       ) : (
         <>
-          <h1 className="text-lg font-bold text-ink">Signing you in…</h1>
+          <h1 className="text-xl font-bold text-ink">Signing you in…</h1>
           <p className="mt-2 text-sm text-muted">One moment while we finish setting up your session.</p>
         </>
       )}

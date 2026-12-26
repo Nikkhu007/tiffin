@@ -98,13 +98,24 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="mx-auto max-w-sm rounded-2xl border border-border bg-surface p-6 shadow-sm">
-      <h1 className="text-xl font-bold text-ink">Sign in</h1>
-      <p className="mt-1 text-xs text-muted">
+    <div className="mx-auto w-full max-w-md py-4 sm:py-10">
+    <div className="card relative overflow-hidden p-6 sm:p-8">
+      <div
+        aria-hidden="true"
+        className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-gradient-to-br from-brand-bright/25 to-transparent blur-xl"
+      />
+      <span
+        aria-hidden="true"
+        className="relative grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-brand-bright to-[#c2410c] text-2xl font-extrabold text-white shadow-brand"
+      >
+        T
+      </span>
+      <h1 className="relative mt-5 text-2xl font-extrabold text-ink sm:text-3xl">Welcome back</h1>
+      <p className="relative mt-2 text-sm text-muted sm:text-base">
         Use an email link, or your Indian mobile number (+91), to manage your mess plan.
       </p>
 
-      <div className="mt-4 flex gap-1 rounded-full bg-canvas p-1" role="tablist" aria-label="Sign-in method">
+      <div className="mt-6 flex gap-1 rounded-2xl bg-surface-2 p-1.5" role="tablist" aria-label="Sign-in method">
         <button
           type="button"
           role="tab"
@@ -113,8 +124,8 @@ export default function LoginPage() {
             setMode("email");
             resetMessages();
           }}
-          className={`flex-1 rounded-full py-1.5 text-xs font-semibold ${
-            mode === "email" ? "bg-brand text-white" : "text-muted hover:text-ink"
+          className={`min-h-[44px] flex-1 rounded-xl text-sm font-semibold transition ${
+            mode === "email" ? "bg-surface text-brand shadow-soft" : "text-muted hover:text-ink"
           }`}
         >
           Email link
@@ -127,8 +138,8 @@ export default function LoginPage() {
             setMode("phone");
             resetMessages();
           }}
-          className={`flex-1 rounded-full py-1.5 text-xs font-semibold ${
-            mode === "phone" ? "bg-brand text-white" : "text-muted hover:text-ink"
+          className={`min-h-[44px] flex-1 rounded-xl text-sm font-semibold transition ${
+            mode === "phone" ? "bg-surface text-brand shadow-soft" : "text-muted hover:text-ink"
           }`}
         >
           Phone OTP
@@ -137,8 +148,8 @@ export default function LoginPage() {
 
       {mode === "email" ? (
         linkSent ? (
-          <div className="mt-5 space-y-3">
-            <p className="text-sm text-ink">
+          <div className="mt-6 space-y-4">
+            <p className="rounded-2xl bg-accent-soft p-4 text-sm text-ink">
               Check <span className="font-semibold">{email}</span> for your sign-in link. It works once,
               expires shortly, and you can open it on any device or browser.
             </p>
@@ -148,15 +159,15 @@ export default function LoginPage() {
                 setLinkSent(false);
                 resetMessages();
               }}
-              className="w-full text-xs font-semibold text-muted hover:text-ink"
+              className="btn min-h-[44px] w-full text-muted hover:text-ink"
             >
               Use a different email
             </button>
           </div>
         ) : (
-          <form onSubmit={sendMagicLink} className="mt-5 space-y-4" noValidate>
+          <form onSubmit={sendMagicLink} className="mt-6 space-y-5" noValidate>
             <div>
-              <label htmlFor="email" className="block text-xs font-semibold text-ink">
+              <label htmlFor="email" className="field-label">
                 Email address
               </label>
               <input
@@ -166,26 +177,30 @@ export default function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="mt-1 w-full rounded-xl border border-border bg-canvas px-3 py-2 text-sm text-ink"
+                className="field"
               />
               {fieldErrors.email && (
-                <p className="mt-1 text-xs text-danger">{fieldErrors.email[0]}</p>
+                <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{fieldErrors.email[0]}</p>
               )}
             </div>
-            {formError && <p className="text-xs text-danger">{formError}</p>}
+            {formError && (
+          <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-danger">
+            {formError}
+          </p>
+        )}
             <button
               type="submit"
               disabled={busy}
-              className="w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+              className="btn-primary min-h-[48px] w-full text-base"
             >
               {busy ? "Sending..." : "Send sign-in link"}
             </button>
           </form>
         )
       ) : step === "phone" ? (
-        <form onSubmit={sendOtp} className="mt-5 space-y-4" noValidate>
+        <form onSubmit={sendOtp} className="mt-6 space-y-5" noValidate>
           <div>
-            <label htmlFor="phone" className="block text-xs font-semibold text-ink">
+            <label htmlFor="phone" className="field-label">
               Phone number
             </label>
             <input
@@ -194,25 +209,29 @@ export default function LoginPage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+919876543210"
-              className="mt-1 w-full rounded-xl border border-border bg-canvas px-3 py-2 text-sm text-ink"
+              className="field"
             />
             {fieldErrors.phone && (
-              <p className="mt-1 text-xs text-danger">{fieldErrors.phone[0]}</p>
+              <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{fieldErrors.phone[0]}</p>
             )}
           </div>
-          {formError && <p className="text-xs text-danger">{formError}</p>}
+          {formError && (
+          <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-danger">
+            {formError}
+          </p>
+        )}
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+            className="btn-primary min-h-[48px] w-full text-base"
           >
             {busy ? "Sending..." : "Send OTP"}
           </button>
         </form>
       ) : (
-        <form onSubmit={verifyOtp} className="mt-5 space-y-4" noValidate>
+        <form onSubmit={verifyOtp} className="mt-6 space-y-5" noValidate>
           <div>
-            <label htmlFor="otp" className="block text-xs font-semibold text-ink">
+            <label htmlFor="otp" className="field-label">
               6-digit OTP sent to {phone}
             </label>
             <input
@@ -223,29 +242,34 @@ export default function LoginPage() {
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="123456"
-              className="mt-1 w-full rounded-xl border border-border bg-canvas px-3 py-2 text-sm tracking-widest text-ink"
+              className="field text-center text-lg font-semibold tracking-[0.4em]"
             />
             {fieldErrors.token && (
-              <p className="mt-1 text-xs text-danger">{fieldErrors.token[0]}</p>
+              <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{fieldErrors.token[0]}</p>
             )}
           </div>
-          {formError && <p className="text-xs text-danger">{formError}</p>}
+          {formError && (
+          <p role="alert" className="rounded-2xl bg-danger/10 px-4 py-3 text-sm font-medium text-danger">
+            {formError}
+          </p>
+        )}
           <button
             type="submit"
             disabled={busy}
-            className="w-full rounded-full bg-brand py-2.5 text-sm font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+            className="btn-primary min-h-[48px] w-full text-base"
           >
             {busy ? "Verifying..." : "Verify & Continue"}
           </button>
           <button
             type="button"
             onClick={() => setStep("phone")}
-            className="w-full text-xs font-semibold text-muted hover:text-ink"
+            className="btn min-h-[44px] w-full text-muted hover:text-ink"
           >
             Change phone number
           </button>
         </form>
       )}
+    </div>
     </div>
   );
 }

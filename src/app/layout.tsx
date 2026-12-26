@@ -1,8 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import { Navbar } from "@/components/Navbar";
 import { ToastProvider } from "@/components/ToastProvider";
 import { PwaInstall } from "@/components/PwaInstall";
 import "./globals.css";
+
+// Self-hosted at build time by next/font, so the CSP (font-src via default-src 'self') stays intact.
+const sans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+  variable: "--font-sans",
+});
 
 export const metadata: Metadata = {
   title: "Tiffin — Ravet Mess Subscriptions",
@@ -19,18 +28,23 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1b4d3e",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#c2410c" },
+    { media: "(prefers-color-scheme: dark)", color: "#14110f" },
+  ],
   width: "device-width",
   initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className="min-h-screen antialiased">
+    <html lang="en" className={sans.variable} suppressHydrationWarning>
+      <body className="min-h-screen font-sans antialiased">
         <ToastProvider>
           <Navbar />
-          <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
+          <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-16 lg:px-8">
+            {children}
+          </main>
           <PwaInstall />
         </ToastProvider>
       </body>

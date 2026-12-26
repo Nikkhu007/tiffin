@@ -79,59 +79,96 @@ export default function StudentDashboardPage() {
     }
   };
 
-  if (loading) return <SkeletonList rows={3} />;
-  if (error) return <ErrorState message={error} onRetry={load} />;
+  const statusStyle: Record<SubDay["status"], string> = {
+    scheduled: "bg-brand-soft text-brand",
+    delivered: "bg-accent-soft text-accent",
+    skipped: "bg-surface-2 text-muted",
+    missed: "bg-danger/10 text-danger",
+  };
+
+  const header = (
+    <header>
+      <p className="text-sm font-semibold uppercase tracking-wider text-brand">Dashboard</p>
+      <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">My Tiffin Plan</h1>
+      <p className="mt-2 text-sm text-muted sm:text-base">
+        Skip tomorrowSkip any scheduled day before 9 PM IST the evening before for instant credit.apos;s tiffin before 9 PM IST for instant credit.
+      </p>
+    </header>
+  );
+
+  if (loading)
+    return (
+      <div className="space-y-6">
+        {header}
+        <SkeletonList rows={3} />
+      </div>
+    );
+  if (error)
+    return (
+      <div className="space-y-6">
+        {header}
+        <ErrorState message={error} onRetry={load} />
+      </div>
+    );
   if (subs.length === 0) {
     return (
-      <EmptyState
-        title="No active mess subscription"
-        description="Pick a nearby kitchen in Ravet to start a weekly or monthly plan."
-        action={
-          <Link
-            href="/"
-            className="inline-block rounded-full bg-brand px-4 py-2 text-xs font-semibold text-white"
-          >
-            Browse kitchens
-          </Link>
-        }
-      />
+      <div className="space-y-6">
+        {header}
+        <EmptyState
+          title="No active mess subscription"
+          description="Pick a nearby kitchen in Ravet to start a weekly or monthly plan."
+          action={
+            <Link href="/" className="btn-primary">
+              Browse kitchens
+            </Link>
+          }
+        />
+      </div>
     );
   }
 
   return (
-    <div className="space-y-5">
-      <h1 className="text-2xl font-bold text-ink">My Tiffin Plan</h1>
+    <div className="space-y-6">
+      {header}
       {subs.map((s) => (
-        <section key={s.id} className="rounded-2xl border border-border bg-surface p-5 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-bold text-ink">
-                {s.kitchens?.name || "Kitchen"} — {s.plans?.name || "Plan"}
-              </h2>
-              <p className="text-xs text-muted">
-                {s.start_date} to {s.end_date} · {formatInr(s.amount_paise)}
-              </p>
+        <section key={s.id} className="card overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 bg-gradient-to-r from-brand-soft to-transparent p-5 sm:p-6">
+            <div className="flex items-center gap-4">
+              <span
+                aria-hidden="true"
+                className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-brand-bright to-[#c2410c] text-xl font-extrabold text-white shadow-brand"
+              >
+                {(s.kitchens?.name || "K").charAt(0).toUpperCase()}
+              </span>
+              <div>
+                <h2 className="text-lg font-bold text-ink sm:text-xl">
+                  {s.kitchens?.name || "Kitchen"} — {s.plans?.name || "Plan"}
+                </h2>
+                <p className="text-sm text-muted">
+                  {s.start_date} to {s.end_date} · {formatInr(s.amount_paise)}
+                </p>
+              </div>
             </div>
-            <span className="rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold uppercase text-brand">
-              {s.status}
-            </span>
+            <span className="chip bg-accent-soft uppercase tracking-wide text-accent">{s.status}</span>
           </div>
 
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
             {(s.subscription_days ?? []).map((day) => (
               <div
                 key={day.id}
-                className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-sm"
+                className="flex min-h-[64px] items-center justify-between gap-3 rounded-2xl border border-border/70 bg-canvas px-4 py-3"
               >
-                <div>
-                  <span className="font-semibold text-ink">{day.service_date}</span>
-                  <span className="ml-2 text-xs capitalize text-muted">{day.status}</span>
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">{day.service_date}</p>
+                  <span className={`chip mt-1 px-2 py-0.5 capitalize ${statusStyle[day.status] ?? "bg-surface-2 text-muted"}`}>
+                    {day.status}
+                  </span>
                 </div>
                 {day.status === "scheduled" && (
                   <button
                     type="button"
                     onClick={() => handleSkip(s.id, day)}
-                    className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-ink hover:border-brand"
+                    className="btn-secondary min-h-[40px] shrink-0 px-3.5"
                   >
                     Skip ({formatInr(day.per_day_value_paise)})
                   </button>

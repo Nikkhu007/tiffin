@@ -32,17 +32,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 flex-col gap-2"
+        className="pointer-events-none fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 flex-col items-center gap-2 md:bottom-6"
       >
         {toasts.map((t) => (
           <div
             key={t.id}
             role="status"
-            className={`rounded-full px-4 py-2 text-xs font-semibold shadow-lg ${
+            className={`rounded-2xl px-4 py-3 text-center text-sm font-semibold shadow-lift motion-safe:animate-[toast-in_200ms_ease-out] ${
               t.tone === "success"
-                ? "bg-brand text-white"
+                ? "bg-accent text-canvas"
                 : t.tone === "error"
-                ? "bg-danger text-white"
+                ? "bg-danger text-canvas"
                 : "bg-ink text-canvas"
             }`}
           >

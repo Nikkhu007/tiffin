@@ -2,45 +2,100 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Design tokens. Every page reads these through Tailwind colour names
+ * (canvas, surface, border, ink, muted, brand, ...), so changing them here
+ * re-themes the whole app. Text/brand pairs are checked for WCAG AA.
+ */
 :root {
   color-scheme: light;
-  --bg: #f7f8fa;
+  --bg: #fbf7f2;            /* warm off-white canvas */
   --surface: #ffffff;
-  --border: #e5e7eb;
-  --ink: #0f172a;
-  --muted: #475569;
-  --brand: #1b4d3e;
-  --brand-hover: #143b30;
-  --brand-soft: #e6f0ec;
-  --danger: #b91c1c;
+  --surface-2: #f6efe6;     /* inset / muted panels */
+  --border: #ece3d7;
+  --ink: #1f1a16;
+  --muted: #5c534a;
+  --brand: #c2410c;         /* saffron — white text 5.2:1 */
+  --brand-hover: #9a3412;
+  --brand-soft: #fff1e6;
+  --brand-bright: #f97316;  /* decorative only (gradients), never behind text */
+  --on-brand: #ffffff;
+  --accent: #166534;        /* deep curry-leaf green */
+  --accent-soft: #e8f5ec;
+  --danger: #b42318;
   --warn: #b45309;
   --success: #15803d;
+  --shadow-rgb: 74 44 20;
 }
 
 html.dark {
   color-scheme: dark;
-  --bg: #0c1117;
-  --surface: #131b24;
-  --border: #233041;
-  --ink: #f1f5f9;
-  --muted: #9fb0c4;
-  --brand: #2f8f6e;
-  --brand-hover: #257358;
-  --brand-soft: #102a21;
+  --bg: #14110f;
+  --surface: #1d1915;
+  --surface-2: #26211c;
+  --border: #342d27;
+  --ink: #f7f1ea;
+  --muted: #b8aea3;
+  --brand: #fb923c;         /* dark text on brand 8.4:1 */
+  --brand-hover: #fdba74;
+  --brand-soft: #2a1a0e;
+  --brand-bright: #f97316;
+  --on-brand: #1a0d04;
+  --accent: #4ade80;
+  --accent-soft: #12261a;
   --danger: #f87171;
   --warn: #fbbf24;
-  --success: #34d399;
+  --success: #4ade80;
+  --shadow-rgb: 0 0 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
   background: var(--bg);
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+
+h1, h2, h3 {
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 :focus-visible {
-  outline: 2px solid var(--brand);
+  outline: 3px solid var(--brand);
   outline-offset: 2px;
+  border-radius: 0.75rem;
+}
+
+@layer components {
+  /* Shared building blocks so pages stay consistent. */
+  .card {
+    @apply rounded-3xl border border-border/70 bg-surface shadow-soft;
+  }
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-5 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-60 motion-safe:active:scale-[0.98];
+  }
+  .btn-primary {
+    @apply btn bg-brand text-on-brand shadow-brand hover:bg-brand-hover;
+  }
+  .btn-secondary {
+    @apply btn border border-border bg-surface text-ink hover:border-brand hover:text-brand;
+  }
+  .field-label {
+    @apply block text-sm font-semibold text-ink;
+  }
+  .field {
+    @apply mt-1.5 min-h-[48px] w-full rounded-2xl border border-border bg-canvas px-4 text-base text-ink placeholder:text-muted/70 transition focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -48,5 +103,11 @@ body {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
