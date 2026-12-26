@@ -20,3 +20,18 @@ export function tomorrowIst(now: Date = new Date()): string {
 export function isPastDateIst(isoDate: string, now: Date = new Date()): boolean {
   return isoDate < todayIst(now);
 }
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Formats an ISO date as a short readable label, e.g. "Sun, 27 Dec".
+ * Native date inputs render in the browser's locale (often MM/DD/YYYY), so
+ * screens show this next to the picker instead.
+ */
+export function formatReadableDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  if (!y || !m || !d) return isoDate;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return `${WEEKDAYS[dt.getUTCDay()]}, ${d} ${MONTHS[m - 1]}`;
+}

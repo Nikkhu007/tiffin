@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/States";
 import { useToast } from "@/components/ToastProvider";
 import { FLAGS } from "@/lib/flags";
-import { todayIst } from "@/lib/date";
+import { todayIst, formatReadableDate } from "@/lib/date";
 
 interface DeliveryItem {
   id: string;
@@ -93,6 +93,8 @@ export default function DeliveryPage() {
     }
   };
 
+  const [confirmBulk, setConfirmBulk] = useState(false);
+
   const doneCount = items.filter((i) => Boolean(i.deliveries?.[0]?.delivered || i.status === "delivered")).length;
 
   return (
@@ -109,14 +111,39 @@ export default function DeliveryPage() {
         </div>
         <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
           {FLAGS.BULK_DELIVERY && !loading && !error && doneCount < items.length && (
-            <button
-              type="button"
-              onClick={markAllDelivered}
-              title="Mark all pending tiffins for this date as delivered"
-              className="btn-secondary min-h-[44px]"
-            >
-              Mark all delivered
-            </button>
+            confirmBulk ? (
+              <span className="flex items-center gap-2 rounded-full border border-danger/40 bg-danger/10 px-2 py-1">
+                <span className="pl-2 text-xs font-semibold text-ink">
+                  Mark all {items.length - doneCount} delivered?
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmBulk(false);
+                    void markAllDelivered();
+                  }}
+                  className="btn min-h-[36px] bg-danger px-3 text-xs text-white hover:opacity-90"
+                >
+                  Yes, mark all
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmBulk(false)}
+                  className="btn-secondary min-h-[36px] px-3 text-xs"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmBulk(true)}
+                title="Mark all pending tiffins for this date as delivered"
+                className="btn-secondary min-h-[44px]"
+              >
+                Mark all delivered
+              </button>
+            )
           )}
           <div className="w-full sm:w-auto">
             <label htmlFor="service-date" className="field-label">
@@ -129,6 +156,7 @@ export default function DeliveryPage() {
               onChange={(e) => setDate(e.target.value)}
               className="field sm:w-56"
             />
+            <p className="mt-1.5 text-xs text-muted">{formatReadableDate(date)}</p>
           </div>
         </div>
       </header>
@@ -156,14 +184,15 @@ export default function DeliveryPage() {
       ) : items.length === 0 ? (
         <EmptyState
           title="No deliveries scheduled"
-          description={`There are no tiffins scheduled for ${date}.`}
+          description={`There are no tiffins scheduled for ${formatReadableDate(date)}.`}
         />
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
           {items.map((item) => {
             const done = Boolean(item.deliveries?.[0]?.delivered || item.status === "delivered");
             const student = item.subscriptions?.users;
-            const name = student?.full_name || student?.phone || "Student";
+            const fullName = student?.full_name?.trim();
+            const name = fullName || (student?.phone ? `Student · ${student.phone.slice(-4)}` : "Student");
             return (
               <li
                 key={item.id}
@@ -178,7 +207,7 @@ export default function DeliveryPage() {
                       done ? "bg-accent-soft text-accent" : "bg-brand-soft text-brand"
                     }`}
                   >
-                    {done ? "✓" : name.charAt(0).toUpperCase()}
+                    {done ? "✓" : (fullName || name).charAt(0).toUpperCase()}
                   </span>
                   <div className="min-w-0">
                     <p className="truncate font-bold text-ink">{name}</p>

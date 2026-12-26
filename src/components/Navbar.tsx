@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ThemeToggle } from "./ThemeToggle";
+import { getInstallPrompt, setInstallPrompt, subscribeInstallPrompt } from "@/lib/install";
 
 type IconName = "home" | "plan" | "owner" | "delivery" | "admin";
 
@@ -74,6 +75,31 @@ function NavIcon({ name, className = "h-5 w-5" }: { name: IconName; className?: 
 export function Navbar() {
   const pathname = usePathname();
   const [signedIn, setSignedIn] = React.useState(false);
+  const [menuOpen, setMenuOpen] = React.useState(false);
+  const [installAvailable, setInstallAvailable] = React.useState(false);
+
+  React.useEffect(() => {
+    setInstallAvailable(Boolean(getInstallPrompt()));
+    return subscribeInstallPrompt(() => setInstallAvailable(Boolean(getInstallPrompt())));
+  }, []);
+
+  const handleInstall = async () => {
+    const prompt = getInstallPrompt();
+    setMenuOpen(false);
+    if (!prompt) return;
+    await prompt.prompt();
+    await prompt.userChoice;
+    setInstallPrompt(null);
+  };
+
+  const handleSignOut = async () => {
+    setMenuOpen(false);
+    try {
+      await fetch("/api/auth/signout", { method: "POST" });
+    } finally {
+      window.location.assign("/login");
+    }
+  };
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -130,9 +156,50 @@ export function Navbar() {
           <div className="flex items-center gap-2">
             <ThemeToggle />
             {signedIn ? (
-              <Link href="/dashboard" className="btn-secondary min-h-[40px] px-4">
-                Account
-              </Link>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((open) => !open)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="menu"
+                  className="btn-secondary min-h-[40px] px-4"
+                >
+                  Account
+                </button>
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-48 overflow-hidden rounded-2xl border border-border bg-surface p-1 shadow-lift"
+                  >
+                    <Link
+                      role="menuitem"
+                      href="/dashboard"
+                      onClick={() => setMenuOpen(false)}
+                      className="block rounded-xl px-3 py-2 text-sm font-semibold text-ink hover:bg-surface-2"
+                    >
+                      My plan
+                    </Link>
+                    {installAvailable && (
+                      <button
+                        role="menuitem"
+                        type="button"
+                        onClick={handleInstall}
+                        className="block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-ink hover:bg-surface-2"
+                      >
+                        Install app
+                      </button>
+                    )}
+                    <button
+                      role="menuitem"
+                      type="button"
+                      onClick={handleSignOut}
+                      className="block w-full rounded-xl px-3 py-2 text-left text-sm font-semibold text-muted hover:bg-surface-2 hover:text-ink"
+                    >
+                      Sign out
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <Link href="/login" className="btn-primary min-h-[40px] px-4">
                 Sign in
