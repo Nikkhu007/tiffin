@@ -192,7 +192,7 @@ export default function DeliveryPage() {
             const done = Boolean(item.deliveries?.[0]?.delivered || item.status === "delivered");
             const student = item.subscriptions?.users;
             const fullName = student?.full_name?.trim();
-            const name = fullName || (student?.phone ? `Student · ${student.phone.slice(-4)}` : "Student");
+            const name = fullName || (student?.phone ? `Student ${student.phone.slice(-4)}` : "Student");
             return (
               <li
                 key={item.id}
@@ -210,7 +210,7 @@ export default function DeliveryPage() {
                     {done ? "✓" : (fullName || name).charAt(0).toUpperCase()}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate font-bold text-ink">{name}</p>
+                    <p className="font-bold text-ink">{name}</p>
                     <p className="truncate text-sm text-muted">
                       {[student?.pg_name, student?.address_line].filter(Boolean).join(" · ") || "Ravet"}
                     </p>
