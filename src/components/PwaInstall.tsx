@@ -1,26 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { setInstallPrompt } from "@/lib/install";
 
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
-
-/** Registers the service worker and shows an "Install app" button
-    on Chrome/Edge (Android, Windows, macOS, Linux) when installable. */
+/**
+ * Registers the service worker and captures the browser's install prompt.
+ * It renders nothing: the "Install app" action lives in the account menu, so it
+ * never floats over page content.
+ */
 export function PwaInstall() {
-  const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
-
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
     const onPrompt = (e: Event) => {
       e.preventDefault();
-      setDeferred(e as BeforeInstallPromptEvent);
+      setInstallPrompt(e as Parameters<typeof setInstallPrompt>[0]);
     };
-    const onInstalled = () => setDeferred(null);
+    const onInstalled = () => setInstallPrompt(null);
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
     return () => {
@@ -29,19 +26,5 @@ export function PwaInstall() {
     };
   }, []);
 
-  if (!deferred) return null;
-
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        await deferred.prompt();
-        await deferred.userChoice;
-        setDeferred(null);
-      }}
-      className="btn-primary fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-50 shadow-lift md:bottom-6 md:right-6"
-    >
-      Install app
-    </button>
-  );
+  return null;
 }

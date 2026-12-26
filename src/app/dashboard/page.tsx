@@ -247,20 +247,22 @@ export default function StudentDashboardPage() {
     <div className="space-y-6">
       {header}
 
-      {/* Summary metrics */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Credit balance</p>
-          <p className="mt-1 text-2xl font-extrabold text-accent">{formatInr(creditBalance)}</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Subscriptions</p>
-          <p className="mt-1 text-2xl font-extrabold text-ink">{subs.length}</p>
-        </div>
-        <div className="card p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Unread reminders</p>
-          <p className="mt-1 text-2xl font-extrabold text-brand">{unreadCount}</p>
-        </div>
+      {/* Summary strip: one line, so the active plan stays above the fold */}
+      <div className="card flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
+        <span className="flex items-baseline gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Credit</span>
+          <span className="text-base font-extrabold text-accent">{formatInr(creditBalance)}</span>
+        </span>
+        <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
+        <span className="flex items-baseline gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Plans</span>
+          <span className="text-base font-extrabold text-ink">{subs.length}</span>
+        </span>
+        <span aria-hidden="true" className="hidden h-4 w-px bg-border sm:block" />
+        <span className="flex items-baseline gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted">Reminders</span>
+          <span className="text-base font-extrabold text-brand">{unreadCount}</span>
+        </span>
       </div>
 
       {subs.length === 0 ? (
@@ -303,6 +305,9 @@ export default function StudentDashboardPage() {
               </div>
             </div>
 
+            <p className="border-t border-border/60 px-5 pb-1 pt-3 text-xs font-medium text-muted sm:px-6">
+              Each skipped day credits {formatInr((s.subscription_days ?? [])[0]?.per_day_value_paise ?? 0)} back to you.
+            </p>
             <div className="grid gap-3 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
               {(s.subscription_days ?? []).map((day) => (
                 <div
@@ -321,7 +326,7 @@ export default function StudentDashboardPage() {
                       onClick={() => handleSkip(s.id, day)}
                       className="btn-secondary min-h-[40px] shrink-0 px-3.5"
                     >
-                      Skip ({formatInr(day.per_day_value_paise)})
+                      Skip
                     </button>
                   )}
                 </div>

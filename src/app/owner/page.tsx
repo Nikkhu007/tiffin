@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
 import { FLAGS } from "@/lib/flags";
-import { tomorrowIst } from "@/lib/date";
+import { tomorrowIst, formatReadableDate } from "@/lib/date";
 import { formatInr } from "@/lib/money";
 import { convertImageToWebp } from "@/lib/webp";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -34,6 +34,9 @@ export default function OwnerPage() {
   const [serviceDate, setServiceDate] = useState(() => tomorrowIst());
   const [dishName, setDishName] = useState("");
   const [mealSlot, setMealSlot] = useState<"breakfast" | "lunch" | "dinner">("lunch");
+  const [extraItems, setExtraItems] = useState<
+    Array<{ meal_slot: "breakfast" | "lunch" | "dinner"; name: string }>
+  >([]);
   const [busy, setBusy] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -216,7 +219,12 @@ export default function OwnerPage() {
           kitchen_id: kitchenId,
           service_date: serviceDate,
           published: true,
-          items: [{ meal_slot: mealSlot, name: dishName, is_veg: true }],
+          items: [
+            { meal_slot: mealSlot, name: dishName, is_veg: true },
+            ...extraItems
+              .filter((item) => item.name.trim().length > 0)
+              .map((item) => ({ meal_slot: item.meal_slot, name: item.name.trim(), is_veg: true })),
+          ],
         }),
       });
       const json = await res.json();
@@ -226,6 +234,7 @@ export default function OwnerPage() {
         return;
       }
       setDishName("");
+      setExtraItems([]);
       setDraftRestored(false);
       try {
         localStorage.removeItem(DRAFT_KEY);
@@ -330,7 +339,7 @@ export default function OwnerPage() {
         <form onSubmit={publish} className="space-y-5" noValidate>
           <div>
             <label htmlFor="kitchen_id" className="field-label">
-              {kitchens.length > 0 ? "Kitchen" : "Kitchen ID (UUID)"}
+              Kitchen
             </label>
             {kitchens.length > 0 ? (
               <select
@@ -346,13 +355,9 @@ export default function OwnerPage() {
                 ))}
               </select>
             ) : (
-              <input
-                id="kitchen_id"
-                value={kitchenId}
-                onChange={(e) => setKitchenId(e.target.value)}
-                placeholder="00000000-0000-0000-0000-000000000000"
-                className="field"
-              />
+              <p className="rounded-xl border border-dashed border-border bg-surface-2 px-3.5 py-3 text-sm text-muted">
+                No kitchen on this account yet. Use + Kitchen above to register one, then publish its menu here.
+              </p>
             )}
             {fieldErrors.kitchen_id && (
               <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{fieldErrors.kitchen_id[0]}</p>
@@ -370,6 +375,7 @@ export default function OwnerPage() {
                 onChange={(e) => setServiceDate(e.target.value)}
                 className="field"
               />
+              <p className="mt-1.5 text-xs text-muted">{formatReadableDate(serviceDate)}</p>
             </div>
             <div>
               <label htmlFor="meal_slot" className="field-label">
@@ -387,19 +393,78 @@ export default function OwnerPage() {
               </select>
             </div>
           </div>
-          <div>
-            <label htmlFor="dish_name" className="field-label">
-              Menu item
-            </label>
-            <input
-              id="dish_name"
-              value={dishName}
-              onChange={(e) => setDishName(e.target.value)}
-              placeholder="Paneer bhurji, 3 chapati, dal tadka, jeera rice"
-              className="field"
-            />
+          <div className="space-y-3">
+            <p className="field-label mb-0">Menu items</p>
+            <div className="grid gap-2 sm:grid-cols-[8.5rem_1fr] sm:items-center">
+              <select
+                aria-label="Meal slot for the first item"
+                value={mealSlot}
+                onChange={(e) => setMealSlot(e.target.value as "breakfast" | "lunch" | "dinner")}
+                className="field"
+              >
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch">Lunch</option>
+                <option value="dinner">Dinner</option>
+              </select>
+              <input
+                id="dish_name"
+                aria-label="Menu item"
+                value={dishName}
+                onChange={(e) => setDishName(e.target.value)}
+                placeholder="Paneer bhurji, 3 chapati, dal tadka, jeera rice"
+                className="field"
+              />
+            </div>
+            {extraItems.map((item, index) => (
+              <div key={index} className="grid gap-2 sm:grid-cols-[8.5rem_1fr_auto] sm:items-center">
+                <select
+                  aria-label={`Meal slot for item ${index + 2}`}
+                  value={item.meal_slot}
+                  onChange={(e) =>
+                    setExtraItems((rows) =>
+                      rows.map((row, i) =>
+                        i === index
+                          ? { ...row, meal_slot: e.target.value as "breakfast" | "lunch" | "dinner" }
+                          : row
+                      )
+                    )
+                  }
+                  className="field"
+                >
+                  <option value="breakfast">Breakfast</option>
+                  <option value="lunch">Lunch</option>
+                  <option value="dinner">Dinner</option>
+                </select>
+                <input
+                  aria-label={`Menu item ${index + 2}`}
+                  value={item.name}
+                  onChange={(e) =>
+                    setExtraItems((rows) =>
+                      rows.map((row, i) => (i === index ? { ...row, name: e.target.value } : row))
+                    )
+                  }
+                  placeholder="Another dish"
+                  className="field"
+                />
+                <button
+                  type="button"
+                  onClick={() => setExtraItems((rows) => rows.filter((_, i) => i !== index))}
+                  className="btn-secondary min-h-[44px] px-3 text-xs"
+                  aria-label={`Remove item ${index + 2}`}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              onClick={() => setExtraItems((rows) => [...rows, { meal_slot: "lunch", name: "" }])}
+              className="btn-secondary min-h-[40px] px-3 text-xs"
+            >
+              + Add another item
+            </button>
             {fieldErrors.items && (
-              <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{fieldErrors.items[0]}</p>
+              <p role="alert" className="text-sm font-medium text-danger">{fieldErrors.items[0]}</p>
             )}
           </div>
           {formError && (
@@ -407,7 +472,11 @@ export default function OwnerPage() {
               {formError}
             </p>
           )}
-          <button type="submit" disabled={busy} className="btn-primary min-h-[48px] w-full text-base">
+          <button
+            type="submit"
+            disabled={busy || !kitchenId}
+            className="btn-primary min-h-[48px] w-full text-base"
+          >
             {busy ? "Publishing..." : "Publish menu"}
           </button>
         </form>
