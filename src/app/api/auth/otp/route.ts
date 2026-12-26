@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { checkRateLimit } from "@/lib/redis";
 import { otpVerifySchema, phoneSchema } from "@/lib/validation";
+import { GENERIC_AUTH_ERROR } from "@/lib/security";
 import { log } from "@/lib/logger";
 
 export async function POST(req: NextRequest) {
@@ -28,7 +29,10 @@ export async function POST(req: NextRequest) {
       token: parsed.data.token,
       type: "sms",
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 401 });
+    if (error) {
+      log("warn", "auth_otp_verify_failed", { reason: error.message });
+      return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 401 });
+    }
     log("info", "auth_otp_verified", { userId: data.user?.id });
     return NextResponse.json({ user: data.user });
   }
@@ -41,7 +45,10 @@ export async function POST(req: NextRequest) {
     );
   }
   const { error } = await supabase.auth.signInWithOtp({ phone: parsedPhone.data });
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) {
+    log("warn", "auth_otp_send_failed", { reason: error.message });
+    return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 400 });
+  }
   log("info", "auth_otp_sent", { phoneSuffix: parsedPhone.data.slice(-4) });
   return NextResponse.json({ sent: true });
 }

@@ -70,6 +70,11 @@ export const deliveryMarkSchema = z.object({
   notes: z.string().trim().max(200).optional(),
 });
 
+export const bulkDeliveryMarkSchema = z.object({
+  subscription_day_ids: z.array(z.string().uuid()).min(1, "Select at least one delivery").max(100),
+  delivered: z.boolean(),
+});
+
 /**
  * Checks whether `now` is before the skip cutoff hour (default 21:00 IST)
  * on the day preceding `serviceDate` (YYYY-MM-DD).

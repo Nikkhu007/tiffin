@@ -94,3 +94,36 @@ export async function pingRedis(): Promise<"ok" | "unconfigured" | "error"> {
     return "error";
   }
 }
+
+const inFlightLoads = new Map<string, Promise<unknown>>();
+
+/**
+ * Cache stampede protection: coalesces concurrent misses for the same key
+ * into a single loader call and applies small TTL jitter to avoid aligned expiry.
+ */
+export async function getOrSetSingleFlight<T>(
+  key: string,
+  ttlSeconds: number,
+  loader: () => Promise<T>
+): Promise<{ value: T; cached: boolean }> {
+  const cached = await cacheGet<T>(key);
+  if (cached !== null) return { value: cached, cached: true };
+
+  const existing = inFlightLoads.get(key) as Promise<T> | undefined;
+  if (existing) {
+    return { value: await existing, cached: true };
+  }
+
+  const p = loader()
+    .then(async (val) => {
+      const jitter = Math.floor(Math.random() * Math.max(1, Math.floor(ttlSeconds * 0.1)));
+      await cacheSet(key, val, ttlSeconds + jitter);
+      return val;
+    })
+    .finally(() => {
+      inFlightLoads.delete(key);
+    });
+
+  inFlightLoads.set(key, p);
+  return { value: await p, cached: false };
+}

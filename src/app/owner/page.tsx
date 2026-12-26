@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useToast } from "@/components/ToastProvider";
+import { FLAGS } from "@/lib/flags";
+
+const DRAFT_KEY = "tiffin-menu-draft";
 
 export default function OwnerPage() {
   const { showToast } = useToast();
@@ -12,8 +15,52 @@ export default function OwnerPage() {
   const [dishName, setDishName] = useState("");
   const [mealSlot, setMealSlot] = useState<"breakfast" | "lunch" | "dinner">("lunch");
   const [busy, setBusy] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!FLAGS.DRAFT_AUTOSAVE) return;
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw) as {
+        kitchenId?: string;
+        serviceDate?: string;
+        dishName?: string;
+        mealSlot?: "breakfast" | "lunch" | "dinner";
+      };
+      if (d.kitchenId) setKitchenId(d.kitchenId);
+      if (d.serviceDate) setServiceDate(d.serviceDate);
+      if (d.dishName) setDishName(d.dishName);
+      if (d.mealSlot) setMealSlot(d.mealSlot);
+      if (d.dishName || d.kitchenId) setDraftRestored(true);
+    } catch {
+      // ignore corrupted draft
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!FLAGS.DRAFT_AUTOSAVE) return;
+    if (!dishName && !kitchenId) return;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ kitchenId, serviceDate, dishName, mealSlot }));
+    } catch {
+      // ignore storage errors
+    }
+  }, [kitchenId, serviceDate, dishName, mealSlot]);
+
+  const clearDraft = () => {
+    setKitchenId("");
+    setDishName("");
+    setDraftRestored(false);
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignore
+    }
+    showToast("Draft cleared");
+  };
 
   const publish = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +85,12 @@ export default function OwnerPage() {
         return;
       }
       setDishName("");
+      setDraftRestored(false);
+      try {
+        localStorage.removeItem(DRAFT_KEY);
+      } catch {
+        // ignore
+      }
       showToast("Menu published and cache invalidated", "success");
     } catch {
       setFormError("Network error while publishing menu");
@@ -56,6 +109,14 @@ export default function OwnerPage() {
         </p>
       </header>
       <div className="card p-5 sm:p-8">
+      {draftRestored && (
+        <div className="mb-4 flex items-center justify-between rounded-xl border border-border bg-surface-2 px-3.5 py-2 text-xs text-muted">
+          <span>Restored your unsaved menu draft.</span>
+          <button type="button" onClick={clearDraft} className="font-semibold text-ink hover:underline">
+            Discard
+          </button>
+        </div>
+      )}
 
       <form onSubmit={publish} className="space-y-5" noValidate>
         <div>
