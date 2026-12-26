@@ -14,7 +14,13 @@ Apply database migrations in Supabase:
 psql "$DATABASE_URL" -f supabase/migrations/0001_initial_schema.sql
 psql "$DATABASE_URL" -f supabase/migrations/0002_rls_policies.sql
 psql "$DATABASE_URL" -f supabase/migrations/0003_storage_and_cron.sql
+psql "$DATABASE_URL" -f supabase/migrations/0004_student_write_policies.sql
+psql "$DATABASE_URL" -f supabase/migrations/0005_pg_cron_reminders.sql
 ```
+
+## Install as an app (phone + desktop)
+
+Tiffin is a PWA. On Android Chrome, Windows/macOS Chrome or Edge, tap the **Install app** button (or the install icon in the address bar). On iPhone Safari use Share → Add to Home Screen. It opens in its own window, with an offline fallback page; API, auth and payment requests are never cached.
 
 ## Verification
 

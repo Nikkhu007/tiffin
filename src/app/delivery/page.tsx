@@ -67,18 +67,49 @@ export default function DeliveryPage() {
     }
   };
 
+  const doneCount = items.filter((i) => Boolean(i.deliveries?.[0]?.delivered || i.status === "delivered")).length;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-ink">Delivery Checklist</h1>
-        <input
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          aria-label="Service date"
-          className="rounded-xl border border-border bg-surface px-3 py-1.5 text-sm text-ink"
-        />
-      </div>
+    <div className="space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-wider text-brand">Delivery</p>
+          <h1 className="mt-1 text-3xl font-extrabold text-ink sm:text-4xl">Delivery Checklist</h1>
+          {!loading && !error && items.length > 0 && (
+            <p className="mt-2 text-sm text-muted sm:text-base">
+              {doneCount} of {items.length} delivered
+            </p>
+          )}
+        </div>
+        <div className="w-full sm:w-auto">
+          <label htmlFor="service-date" className="field-label">
+            Service date
+          </label>
+          <input
+            id="service-date"
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="field sm:w-56"
+          />
+        </div>
+      </header>
+
+      {!loading && !error && items.length > 0 && (
+        <div
+          className="h-2.5 w-full overflow-hidden rounded-full bg-surface-2"
+          role="progressbar"
+          aria-label="Deliveries completed"
+          aria-valuemin={0}
+          aria-valuemax={items.length}
+          aria-valuenow={doneCount}
+        >
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-brand-bright to-accent transition-[width] duration-500"
+            style={{ width: `${(doneCount / items.length) * 100}%` }}
+          />
+        </div>
+      )}
 
       {loading ? (
         <SkeletonList rows={4} />
@@ -90,38 +121,48 @@ export default function DeliveryPage() {
           description={`There are no tiffins scheduled for ${date}.`}
         />
       ) : (
-        <div className="space-y-2">
+        <ul className="grid gap-3 lg:grid-cols-2">
           {items.map((item) => {
             const done = Boolean(item.deliveries?.[0]?.delivered || item.status === "delivered");
             const student = item.subscriptions?.users;
+            const name = student?.full_name || student?.phone || "Student";
             return (
-              <div
+              <li
                 key={item.id}
-                className="flex items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4"
+                className={`card flex items-center justify-between gap-4 p-4 sm:p-5 ${
+                  done ? "border-accent/30" : ""
+                }`}
               >
-                <div>
-                  <p className="text-sm font-bold text-ink">
-                    {student?.full_name || student?.phone || "Student"}
-                  </p>
-                  <p className="text-xs text-muted">
-                    {[student?.pg_name, student?.address_line].filter(Boolean).join(" · ") || "Ravet"}
-                  </p>
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-base font-bold ${
+                      done ? "bg-accent-soft text-accent" : "bg-brand-soft text-brand"
+                    }`}
+                  >
+                    {done ? "✓" : name.charAt(0).toUpperCase()}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-ink">{name}</p>
+                    <p className="truncate text-sm text-muted">
+                      {[student?.pg_name, student?.address_line].filter(Boolean).join(" · ") || "Ravet"}
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => toggleDelivered(item)}
-                  className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                    done
-                      ? "bg-brand text-white"
-                      : "border border-border text-ink hover:border-brand"
+                  aria-pressed={done}
+                  className={`shrink-0 ${
+                    done ? "btn bg-accent text-canvas hover:opacity-90" : "btn-secondary"
                   }`}
                 >
                   {done ? "Delivered" : "Mark delivered"}
                 </button>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </div>
   );
