@@ -23,6 +23,13 @@ const nextConfig = {
     formats: ["image/webp"],
     deviceSizes: [360, 640, 768, 1024, 1280],
     imageSizes: [64, 128, 256, 384],
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "**.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
   },
   async headers() {
     return [

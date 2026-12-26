@@ -75,7 +75,7 @@ export function CommandPalette() {
       onClick={() => setOpen(false)}
     >
       <div
-        className="card w-full max-w-md overflow-hidden p-2 shadow-2xl"
+        className="card w-full max-w-md overflow-hidden p-3 shadow-lift"
         onClick={(e) => e.stopPropagation()}
       >
         <input
@@ -83,10 +83,10 @@ export function CommandPalette() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Type a command or page..."
-          className="field border-0 bg-transparent focus:ring-0"
+          placeholder="Type a command or page…"
+          className="field mt-0"
         />
-        <ul className="mt-1 max-h-72 overflow-y-auto border-t border-border pt-1">
+        <ul className="mt-2 max-h-72 overflow-y-auto pt-1">
           {filtered.length === 0 ? (
             <li className="px-3 py-4 text-center text-sm text-muted">No matching commands</li>
           ) : (

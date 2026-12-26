@@ -21,6 +21,10 @@ export default function ImplicitAuthPage() {
         ? window.location.hash.slice(1)
         : window.location.hash;
       const params = new URLSearchParams(hash);
+      // Strip tokens from the address bar and history immediately.
+      if (window.location.hash) {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
 
       const described = params.get("error_description") || params.get("error");
       if (described) {
@@ -42,7 +46,7 @@ export default function ImplicitAuthPage() {
           refresh_token: refreshToken,
         });
         if (sessionError) {
-          setError(sessionError.message);
+          setError("This sign-in link has expired or was already used. Request a new link.");
           return;
         }
         window.location.replace("/dashboard");

@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { isSafeExternalUrl } from "./security";
+
+export const uuidSchema = z.string().uuid("Invalid identifier");
 
 export const phoneSchema = z
   .string()
@@ -23,20 +26,34 @@ export const kitchenCreateSchema = z.object({
   area: z.string().trim().min(2).max(60).default("Ravet"),
   address: z.string().trim().min(5, "Address is required").max(200),
   is_veg: z.boolean().default(true),
-  image_url: z.string().url().optional(),
+  image_url: z
+    .string()
+    .url()
+    .refine((u) => isSafeExternalUrl(u), "Image URL must be a public HTTPS URL")
+    .optional(),
 });
 
-export const planCreateSchema = z.object({
-  kitchen_id: z.string().uuid(),
-  name: z.string().trim().min(2).max(60),
-  interval: z.enum(["weekly", "monthly"]),
-  duration_days: z.union([z.literal(7), z.literal(30)]),
-  meals_per_day: z.number().int().min(1).max(3).default(2),
-  price_paise: z.number().int().positive("Price must be positive integer paise"),
+export const kitchenStatusSchema = z.object({
+  kitchen_id: uuidSchema,
+  status: z.enum(["approved", "rejected", "suspended"]),
 });
+
+export const planCreateSchema = z
+  .object({
+    kitchen_id: uuidSchema,
+    name: z.string().trim().min(2, "Plan name is required").max(60),
+    interval: z.enum(["weekly", "monthly"]),
+    duration_days: z.union([z.literal(7), z.literal(30)]),
+    meals_per_day: z.number().int().min(1).max(3).default(2),
+    price_paise: z.number().int().positive("Price must be positive integer paise").max(5_000_000),
+  })
+  .refine(
+    (p) => (p.interval === "weekly" ? p.duration_days === 7 : p.duration_days === 30),
+    { message: "Weekly plans must be 7 days and monthly plans must be 30 days", path: ["duration_days"] }
+  );
 
 export const menuPublishSchema = z.object({
-  kitchen_id: z.string().uuid(),
+  kitchen_id: uuidSchema,
   service_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD format"),
   notes: z.string().trim().max(250).optional(),
   published: z.boolean().default(true),
@@ -49,31 +66,56 @@ export const menuPublishSchema = z.object({
         is_veg: z.boolean().default(true),
       })
     )
-    .min(1, "Add at least one menu item"),
+    .min(1, "Add at least one menu item")
+    .max(30, "Maximum 30 items per daily menu"),
 });
 
 export const subscribeSchema = z.object({
-  kitchen_id: z.string().uuid(),
-  plan_id: z.string().uuid(),
+  kitchen_id: uuidSchema,
+  plan_id: uuidSchema,
   start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD format"),
   idempotency_key: z.string().trim().min(8).max(120),
 });
 
+export const paymentVerifySchema = z.object({
+  razorpay_order_id: z.string().trim().min(4).max(100),
+  razorpay_payment_id: z.string().trim().min(4).max(100),
+  razorpay_signature: z.string().trim().min(16).max(200),
+});
+
 export const skipSchema = z.object({
-  subscription_day_id: z.string().uuid(),
+  subscription_day_id: uuidSchema,
   reason: z.string().trim().max(200).optional(),
 });
 
 export const deliveryMarkSchema = z.object({
-  subscription_day_id: z.string().uuid(),
+  subscription_day_id: uuidSchema,
   delivered: z.boolean(),
   notes: z.string().trim().max(200).optional(),
 });
 
 export const bulkDeliveryMarkSchema = z.object({
-  subscription_day_ids: z.array(z.string().uuid()).min(1, "Select at least one delivery").max(100),
+  subscription_day_ids: z.array(uuidSchema).min(1, "Select at least one delivery").max(100),
   delivered: z.boolean(),
 });
+
+export const notificationReadSchema = z.object({
+  notification_id: uuidSchema,
+});
+
+/**
+ * Strips PostgREST filter/LIKE metacharacters (%, _, *, commas, parens, quotes)
+ * from user search terms so ILIKE queries stay safe and predictable.
+ */
+export function sanitizeSearchTerm(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[%_*(),."'\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+}
 
 /**
  * Checks whether `now` is before the skip cutoff hour (default 21:00 IST)

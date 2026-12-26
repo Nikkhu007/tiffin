@@ -21,13 +21,13 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div role="alert" className="card mx-auto max-w-lg p-6 text-center">
-          <h2 className="text-lg font-bold text-ink">Something went wrong</h2>
+        <div role="alert" className="card mx-auto my-8 max-w-lg p-6 text-center sm:p-8">
+          <h2 className="text-xl font-extrabold text-ink">Something went wrong</h2>
           <p className="mt-2 text-sm text-muted">{this.state.message}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="btn-primary mt-4"
+            className="btn-primary mt-5"
           >
             Reload page
           </button>

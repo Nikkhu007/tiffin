@@ -1,8 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ToastProvider";
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  missing_code: "That sign-in link was incomplete. Please request a new one.",
+  missing_token: "That sign-in link was incomplete. Please request a new one.",
+  supabase_unconfigured: "Authentication is not configured on this server yet.",
+  auth_callback_failed: "That sign-in link has expired or was already used.",
+  link_invalid_or_expired: "That sign-in link has expired or was already used.",
+};
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,6 +24,13 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("error");
+    if (code && AUTH_ERROR_MESSAGES[code]) {
+      setFormError(AUTH_ERROR_MESSAGES[code]);
+    }
+  }, []);
 
   const resetMessages = () => {
     setFieldErrors({});

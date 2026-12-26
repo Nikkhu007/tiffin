@@ -1,13 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { bulkDeliveryMarkSchema } from "@/lib/validation";
+import { checkRateLimit } from "@/lib/redis";
 import { log, reportError } from "@/lib/logger";
+
+export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return NextResponse.json({ error: "Supabase not configured" }, { status: 503 });
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+
+  const rl = await checkRateLimit("deliveries_bulk", auth.user.id, 10, "1 m");
+  if (!rl.allowed) return NextResponse.json({ error: "Too many bulk updates" }, { status: 429 });
 
   const body = await req.json().catch(() => null);
   const parsed = bulkDeliveryMarkSchema.safeParse(body);
@@ -19,13 +25,16 @@ export async function POST(req: NextRequest) {
   }
 
   const { subscription_day_ids, delivered } = parsed.data;
+  // Never overwrite skipped days or unpaid subscriptions
   const { data: days, error: daysErr } = await supabase
     .from("subscription_days")
-    .select("id, service_date, subscriptions!inner(kitchen_id, student_id)")
-    .in("id", subscription_day_ids);
+    .select("id, service_date, status, subscriptions!inner(kitchen_id, student_id, status)")
+    .in("id", subscription_day_ids)
+    .neq("status", "skipped")
+    .eq("subscriptions.status", "active");
 
   if (daysErr || !days || days.length === 0) {
-    return NextResponse.json({ error: "No matching delivery days found" }, { status: 404 });
+    return NextResponse.json({ error: "No eligible active delivery days found" }, { status: 404 });
   }
 
   const nowIso = new Date().toISOString();
@@ -53,7 +62,8 @@ export async function POST(req: NextRequest) {
   await supabase
     .from("subscription_days")
     .update({ status: delivered ? "delivered" : "scheduled" })
-    .in("id", rows.map((r) => r.subscription_day_id));
+    .in("id", rows.map((r) => r.subscription_day_id))
+    .neq("status", "skipped");
 
   log("info", "deliveries_bulk_marked", {
     count: rows.length,

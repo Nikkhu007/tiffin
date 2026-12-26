@@ -4,6 +4,7 @@ export interface ResilienceOptions {
   baseDelayMs?: number;
   failureThreshold?: number;
   resetTimeoutMs?: number;
+  isRetryable?: (err: unknown) => boolean;
 }
 
 interface BreakerState {
@@ -24,6 +25,19 @@ export function resetCircuitBreaker(name: string): void {
   breakers.delete(name);
 }
 
+export function getCircuitBreakerSnapshot(): Record<string, { state: "closed" | "open"; failures: number; openUntil: number }> {
+  const now = Date.now();
+  const out: Record<string, { state: "closed" | "open"; failures: number; openUntil: number }> = {};
+  for (const [name, s] of breakers.entries()) {
+    out[name] = {
+      state: s.openUntil > now ? "open" : "closed",
+      failures: s.failures,
+      openUntil: s.openUntil,
+    };
+  }
+  return out;
+}
+
 /**
  * Wraps an external call with a timeout, exponential backoff retries,
  * and a per-service circuit breaker.
@@ -39,6 +53,7 @@ export async function withResilience<T>(
     baseDelayMs = 200,
     failureThreshold = 3,
     resetTimeoutMs = 30_000,
+    isRetryable = () => true,
   } = opts;
 
   const state = breakers.get(name) ?? { failures: 0, openUntil: 0 };
@@ -56,10 +71,9 @@ export async function withResilience<T>(
       return result;
     } catch (err) {
       lastErr = err;
-      if (attempt < retries) {
-        const delay = baseDelayMs * Math.pow(2, attempt);
-        await new Promise((r) => setTimeout(r, delay));
-      }
+      if (!isRetryable(err) || attempt >= retries) break;
+      const delay = baseDelayMs * Math.pow(2, attempt);
+      await new Promise((r) => setTimeout(r, delay));
     } finally {
       clearTimeout(timer);
     }

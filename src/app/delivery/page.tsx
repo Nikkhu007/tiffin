@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/States";
 import { useToast } from "@/components/ToastProvider";
 import { FLAGS } from "@/lib/flags";
+import { todayIst } from "@/lib/date";
 
 interface DeliveryItem {
   id: string;
@@ -17,7 +18,7 @@ interface DeliveryItem {
 
 export default function DeliveryPage() {
   const { showToast } = useToast();
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayIst());
   const [items, setItems] = useState<DeliveryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

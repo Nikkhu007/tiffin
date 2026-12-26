@@ -2,25 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { checkRateLimit } from "@/lib/redis";
 import { emailSchema } from "@/lib/validation";
+import { GENERIC_AUTH_ERROR } from "@/lib/security";
 import { log } from "@/lib/logger";
 
+export const dynamic = "force-dynamic";
+
 /**
- * Email sign-in link.
- *
- * The request is made with an implicit-flow client on purpose: a PKCE link is
- * tied to the browser that asked for it (the code verifier lives in that
- * browser's cookie), so opening the email on a phone after asking on a laptop
- * fails. An implicit link carries the token itself, so it works on any device;
- * the browser then lands on /auth/implicit, which stores the session as cookies.
- *
- * /auth/confirm (token_hash) is also in place for projects whose email template
- * sends a token_hash instead; see that route.
+ * Email sign-in link (device-independent implicit flow).
  */
 export async function POST(req: NextRequest) {
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
   const rl = await checkRateLimit("auth_email", ip, 5, "1 m");
   if (!rl.allowed) {
-    return NextResponse.json({ error: "Too many sign-in attempts. Please wait a minute." }, { status: 429 });
+    return NextResponse.json(
+      { error: "Too many sign-in attempts. Please wait a minute." },
+      { status: 429, headers: { "Retry-After": "60" } }
+    );
   }
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -49,7 +46,8 @@ export async function POST(req: NextRequest) {
   });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    log("warn", "auth_email_link_failed", { reason: error.message });
+    return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 400 });
   }
 
   log("info", "auth_email_link_sent", { domain: parsed.data.split("@")[1] });
