@@ -1,35 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  createSupabaseRouteClient,
+  ensureUserProfile,
+  resolveAppOrigin,
+} from "@/lib/auth-helpers";
 import { log } from "@/lib/logger";
+
+export const dynamic = "force-dynamic";
 
 /**
  * Magic-link landing point: exchanges the Supabase auth code for a session
- * cookie and sends the user on to the page they were heading for.
+ * cookie attached directly to the redirect response.
  */
 export async function GET(req: NextRequest) {
-  const { searchParams, origin } = new URL(req.url);
+  const { searchParams } = new URL(req.url);
+  const origin = resolveAppOrigin(req);
   const code = searchParams.get("code");
   const requested = searchParams.get("next") || "/dashboard";
   // Keep only a same-site path: drop any query string Supabase appended to the
   // redirect target, and refuse anything that is not a local path.
   const pathOnly = requested.split("?")[0];
-  const next = pathOnly.startsWith("/") && !pathOnly.startsWith("//") ? pathOnly : "/dashboard";
+  const next =
+    pathOnly.startsWith("/") && !pathOnly.startsWith("//") && !pathOnly.startsWith("/\\")
+      ? pathOnly
+      : "/dashboard";
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=missing_code`);
   }
 
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) {
+  const client = createSupabaseRouteClient(req);
+  if (!client) {
     return NextResponse.redirect(`${origin}/login?error=supabase_unconfigured`);
   }
 
-  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
-  if (error) {
-    log("warn", "auth_callback_failed", { error: error.message });
-    return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`);
+  const { data, error } = await client.supabase.auth.exchangeCodeForSession(code);
+  if (error || !data.user) {
+    log("warn", "auth_callback_failed", { error: error?.message ?? "no_user" });
+    return client.applyCookies(NextResponse.redirect(`${origin}/login?error=auth_callback_failed`));
   }
 
-  log("info", "auth_callback_signed_in", { userId: data.user?.id });
-  return NextResponse.redirect(`${origin}${next}`);
+  await ensureUserProfile(data.user);
+  log("info", "auth_callback_signed_in", { userId: data.user.id });
+  return client.applyCookies(NextResponse.redirect(`${origin}${next}`));
 }

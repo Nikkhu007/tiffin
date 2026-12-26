@@ -16,18 +16,20 @@ psql "$DATABASE_URL" -f supabase/migrations/0002_rls_policies.sql
 psql "$DATABASE_URL" -f supabase/migrations/0003_storage_and_cron.sql
 psql "$DATABASE_URL" -f supabase/migrations/0004_student_write_policies.sql
 psql "$DATABASE_URL" -f supabase/migrations/0005_pg_cron_reminders.sql
+psql "$DATABASE_URL" -f supabase/migrations/0006_hardening_audit_and_views.sql
+psql "$DATABASE_URL" -f supabase/migrations/0007_auth_sync_and_atomic_rpcs.sql
 ```
 
 ## Install as an app (phone + desktop)
 
-Tiffin is a PWA. On Android Chrome, Windows/macOS Chrome or Edge, tap the **Install app** button (or the install icon in the address bar). On iPhone Safari use Share → Add to Home Screen. It opens in its own window, with an offline fallback page; API, auth and payment requests are never cached.
+Tiffin is a PWA. On Android Chrome, Windows/macOS Chrome or Edge, tap the **Install app** button (or the install icon in the address bar). On iPhone Safari use Share → Add to Home Screen. It opens in its own window, with an offline fallback page; API, auth, payment, and non-OK responses are never cached.
 
 ## Verification
 
 ```bash
 npm run typecheck   # TypeScript strict check
 npm run lint        # ESLint
-npm test            # Vitest (RLS policy checks, webhook signature, 3 critical flows, resilience)
+npm test            # Vitest (RLS policy checks, webhook/checkout signatures, 3 critical flows, resilience, IST/hardening)
 npm run build       # Production Next.js build
 ```
 
@@ -35,31 +37,31 @@ npm run build       # Production Next.js build
 
 | Requirement | File(s) |
 |---|---|
-| Row level security on every table, policy per role | `supabase/migrations/0002_rls_policies.sql` |
+| Row level security on every table, policy per role | `supabase/migrations/0002_rls_policies.sql`, `0004_student_write_policies.sql` |
 | Test proving student cannot read another student's subscription | `tests/rls.test.ts` |
-| Versioned SQL migrations, all 13 tables, `created_at`/`updated_at`, FKs, integer paise | `supabase/migrations/0001_initial_schema.sql`, `src/lib/money.ts` |
-| Indexes on every FK and filter/sort column | `supabase/migrations/0001_initial_schema.sql` |
-| Server-side validation on every mutation | `src/lib/validation.ts` + all `src/app/api/*/route.ts` |
-| Redis caching for menus & kitchens with explicit invalidation on edit | `src/lib/redis.ts`, `src/app/api/kitchens/route.ts`, `src/app/api/menus/route.ts` |
-| Debounced search on kitchen and menu lists | `src/hooks/useDebouncedValue.ts`, `src/app/page.tsx` |
-| Pagination on lists that can grow | `src/app/page.tsx`, `src/app/api/kitchens/route.ts`, `src/app/api/menus/route.ts`, `src/app/api/subscriptions/route.ts`, `src/app/api/deliveries/route.ts` |
-| Skeleton loaders, empty states, error states with retry | `src/components/States.tsx`, `src/app/page.tsx`, `src/app/dashboard/page.tsx`, `src/app/delivery/page.tsx` |
+| Auth user sync (Phone OTP + Email magic link) + atomic skip RPC | `supabase/migrations/0007_auth_sync_and_atomic_rpcs.sql` |
+| Versioned SQL migrations, all 13 tables, `created_at`/`updated_at`, FKs, integer paise | `supabase/migrations/0001_initial_schema.sql`–`0007_*.sql`, `src/lib/money.ts` |
+| Tamper-proof append-only `audit_log` + `kitchen_daily_stats` materialized view | `supabase/migrations/0006_hardening_audit_and_views.sql`, `src/app/admin/page.tsx` |
+| Indexes on every FK and filter/sort column | `supabase/migrations/0001_initial_schema.sql`, `0006_*.sql`, `0007_*.sql` |
+| Server-side validation & PostgREST search sanitization | `src/lib/validation.ts` + all `src/app/api/*/route.ts` |
+| Redis O(1) versioned caching + stampede guard (single-flight + jitter) | `src/lib/redis.ts`, `src/app/api/kitchens/route.ts`, `src/app/api/menus/route.ts` |
+| Debounced search + Veg filter + daily menu preview | `src/hooks/useDebouncedValue.ts`, `src/app/page.tsx` |
+| Pagination on lists that can grow | `src/app/page.tsx`, `/api/kitchens`, `/api/menus`, `/api/subscriptions`, `/api/deliveries`, `/api/credits`, `/api/invoices`, `/api/notifications` |
+| Skeleton loaders, empty states, error states with retry, ErrorBoundary | `src/components/States.tsx`, `src/components/ErrorBoundary.tsx` |
 | Optimistic UI for skip and delivery marking with rollback on failure | `src/app/dashboard/page.tsx`, `src/app/delivery/page.tsx` |
-| Toasts for every action result | `src/components/ToastProvider.tsx` |
-| Inline form errors (never generic alerts) | `src/app/login/page.tsx`, `src/app/owner/page.tsx` |
-| Idempotency keys on every payment and subscription POST | `src/app/api/subscriptions/route.ts`, `supabase/migrations/0001_initial_schema.sql` |
-| Razorpay webhook signature verification + forged webhook test | `src/lib/razorpay.ts`, `src/app/api/webhooks/razorpay/route.ts`, `tests/webhook.test.ts` |
-| Timeouts, retries with backoff, and circuit breaker on external calls | `src/lib/resilience.ts`, `tests/resilience.test.ts` |
-| Rate limiting on login, payment, and public endpoints | `src/lib/redis.ts`, `src/app/api/auth/otp/route.ts`, `src/app/api/subscriptions/route.ts`, `src/app/api/kitchens/route.ts`, `src/app/api/menus/route.ts` |
-| Structured JSON logging + error tracking hook | `src/lib/logger.ts` |
-| Health endpoint checking database and Redis | `src/app/api/health/route.ts` |
-| Background reminder queue (QStash) + nightly cron endpoint | `src/lib/qstash.ts`, `src/app/api/cron/reminders/route.ts`, `supabase/migrations/0003_storage_and_cron.sql` |
-| CI running typecheck, lint, tests, and build on every PR | `.github/workflows/ci.yml` |
-| Staging deploy config separate from production | `vercel.json` (Vercel creates isolated Preview deploys per PR; set separate `APP_ENV=staging` & test keys in Preview env vars) |
-| Integration tests for 3 critical flows (subscribe & pay, skip a day, mark delivery) | `tests/flows.test.ts` |
-| CSP, HSTS, and Cache-Control policy for hashed assets vs HTML | `next.config.mjs` |
-| Dark/light theme, keyboard nav, visible focus, reduced-motion | `src/app/globals.css`, `src/components/ThemeToggle.tsx`, `src/components/Navbar.tsx` |
-| Images uploaded/served as WebP with responsive sizes | `next.config.mjs`, `src/app/page.tsx`, `supabase/migrations/0003_storage_and_cron.sql` |
+| Credits ledger, invoices per billing cycle, reminders feed | `src/app/dashboard/page.tsx`, `/api/credits`, `/api/invoices`, `/api/notifications` |
+| Toasts & inline form errors | `src/components/ToastProvider.tsx`, `src/app/login/page.tsx`, `src/app/owner/page.tsx` |
+| Idempotency keys on subscriptions/payments + `23505` race recovery | `src/app/page.tsx`, `src/app/api/subscriptions/route.ts`, `supabase/migrations/0001_initial_schema.sql` |
+| Razorpay test-mode checkout + `/api/payments/verify` + webhook HMAC/idempotency/amount guards | `src/lib/razorpay.ts`, `src/lib/razorpay-client.ts`, `/api/payments/verify`, `/api/webhooks/razorpay`, `tests/webhook.test.ts` |
+| Timeouts, retries with backoff, circuit breaker + snapshot | `src/lib/resilience.ts`, `/api/health`, `/api/metrics`, `tests/resilience.test.ts` |
+| Rate limiting with fail-soft in-memory fallback (survives Upstash free-tier limits) | `src/lib/redis.ts`, `/api/auth/*`, `/api/kitchens`, `/api/menus`, `/api/subscriptions`, `/api/skips`, `/api/deliveries*` |
+| Structured JSON logging, `X-Request-ID` tracing, CSRF Origin guard, SSRF guard, p95 metrics | `src/middleware.ts`, `src/lib/logger.ts`, `src/lib/security.ts`, `src/lib/metrics.ts`, `/api/metrics` |
+| Dynamic health endpoint checking database, Redis & circuit breakers | `src/app/api/health/route.ts` |
+| Background reminder queue (QStash) + deduplicated IST nightly cron | `src/lib/qstash.ts`, `src/lib/date.ts`, `/api/cron/reminders`, `supabase/migrations/0005_pg_cron_reminders.sql` |
+| CI (typecheck, lint, test, build) + Dependabot weekly security updates | `.github/workflows/ci.yml`, `.github/dependabot.yml` |
+| CSP, HSTS, Cache-Control, Supabase `remotePatterns` | `next.config.mjs` |
+| No-flash dark/light theme, `Ctrl+K` palette, autosave drafts, bulk delivery, reduced-motion | `src/app/layout.tsx`, `src/components/CommandPalette.tsx`, `src/app/owner/page.tsx`, `src/app/delivery/page.tsx` |
+| Images converted client-side & stored as WebP (<=2 MB) with responsive sizes | `src/lib/webp.ts`, `src/app/owner/page.tsx`, `next.config.mjs`, `supabase/migrations/0003_storage_and_cron.sql` |
 | No secrets in repo; `.env.example` with empty values only | `.env.example`, `.gitignore` |
 
 ## External Services / TODOs

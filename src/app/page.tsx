@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/States";
 import { useToast } from "@/components/ToastProvider";
 import { formatInr } from "@/lib/money";
+import { todayIst, tomorrowIst } from "@/lib/date";
+import { loadRazorpayCheckoutScript, type RazorpaySuccessResponse } from "@/lib/razorpay-client";
 
 interface Plan {
   id: string;
@@ -27,16 +29,36 @@ interface Kitchen {
   plans: Plan[];
 }
 
+interface MenuItem {
+  id: string;
+  meal_slot: "breakfast" | "lunch" | "dinner";
+  name: string;
+  description: string | null;
+  is_veg: boolean;
+}
+
+interface KitchenMenuModalState {
+  kitchen: Kitchen;
+  date: string;
+  loading: boolean;
+  error: string | null;
+  items: MenuItem[];
+  notes: string | null;
+}
+
 export default function KitchensPage() {
   const { showToast } = useToast();
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search, 250);
+  const [vegOnly, setVegOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Kitchen[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [subscribing, setSubscribing] = useState<string | null>(null);
+  const [menuModal, setMenuModal] = useState<KitchenMenuModalState | null>(null);
+  const idemKeys = useRef<Map<string, string>>(new Map());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,6 +67,7 @@ export default function KitchensPage() {
       const qs = new URLSearchParams({
         area: "Ravet",
         q: debouncedSearch,
+        veg: vegOnly ? "true" : "",
         page: String(page),
         limit: "12",
       });
@@ -58,17 +81,55 @@ export default function KitchensPage() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedSearch, page]);
+  }, [debouncedSearch, vegOnly, page]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  const handleSubscribe = async (kitchenId: string, planId: string) => {
-    setSubscribing(planId);
+  const openMenu = async (kitchen: Kitchen, date = todayIst()) => {
+    setMenuModal({ kitchen, date, loading: true, error: null, items: [], notes: null });
     try {
-      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-      const idempotencyKey = `sub_${planId}_${Date.now()}`;
+      const res = await fetch(
+        `/api/menus?kitchen_id=${encodeURIComponent(kitchen.id)}&date=${encodeURIComponent(date)}`
+      );
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not load menu");
+      const first = json.items?.[0];
+      setMenuModal({
+        kitchen,
+        date,
+        loading: false,
+        error: null,
+        items: first?.menu_items ?? [],
+        notes: first?.notes ?? null,
+      });
+    } catch (err) {
+      setMenuModal({
+        kitchen,
+        date,
+        loading: false,
+        error: err instanceof Error ? err.message : "Failed to load menu",
+        items: [],
+        notes: null,
+      });
+    }
+  };
+
+  const handleSubscribe = async (kitchen: Kitchen, plan: Plan) => {
+    setSubscribing(plan.id);
+    const startDate = tomorrowIst();
+    const attemptKey = `${kitchen.id}:${plan.id}:${startDate}`;
+    let idempotencyKey = idemKeys.current.get(attemptKey);
+    if (!idempotencyKey) {
+      idempotencyKey =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? `sub_${crypto.randomUUID()}`
+          : `sub_${plan.id}_${Date.now()}`;
+      idemKeys.current.set(attemptKey, idempotencyKey);
+    }
+
+    try {
       const res = await fetch("/api/subscriptions", {
         method: "POST",
         headers: {
@@ -76,15 +137,50 @@ export default function KitchensPage() {
           "Idempotency-Key": idempotencyKey,
         },
         body: JSON.stringify({
-          kitchen_id: kitchenId,
-          plan_id: planId,
-          start_date: tomorrow,
+          kitchen_id: kitchen.id,
+          plan_id: plan.id,
+          start_date: startDate,
           idempotency_key: idempotencyKey,
         }),
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Could not start subscription");
-      showToast("Subscription created! Complete Razorpay test payment.", "success");
+
+      idemKeys.current.delete(attemptKey);
+
+      const order = json.razorpayOrder as { id: string; amount: number; currency: string } | null;
+      const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (order && razorpayKeyId) {
+        const loaded = await loadRazorpayCheckoutScript();
+        if (loaded && window.Razorpay) {
+          const rzp = new window.Razorpay({
+            key: razorpayKeyId,
+            amount: order.amount,
+            currency: order.currency,
+            name: "Tiffin — Ravet",
+            description: `${kitchen.name} · ${plan.name}`,
+            order_id: order.id,
+            theme: { color: "#c2410c" },
+            handler: async (resp: RazorpaySuccessResponse) => {
+              const verifyRes = await fetch("/api/payments/verify", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(resp),
+              });
+              const vJson = await verifyRes.json();
+              if (verifyRes.ok) {
+                showToast(`Payment verified! Invoice ${vJson.invoiceNumber}`, "success");
+              } else {
+                showToast(vJson.error || "Payment verification failed", "error");
+              }
+            },
+          });
+          rzp.open();
+          return;
+        }
+      }
+
+      showToast("Subscription created! Check My Plan for status & payment.", "success");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Subscription failed", "error");
     } finally {
@@ -174,7 +270,7 @@ export default function KitchensPage() {
       </section>
 
       <section aria-labelledby="kitchens-heading" className="space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 id="kitchens-heading" className="text-2xl font-bold text-ink sm:text-3xl">
               Kitchens near Ravet
@@ -183,11 +279,41 @@ export default function KitchensPage() {
               {debouncedSearch ? `Results for “${debouncedSearch}”` : "Approved kitchens serving your area"}
             </p>
           </div>
-          {!loading && !error && total > 0 && (
-            <span className="chip bg-brand-soft text-sm text-brand">
-              {total} {total === 1 ? "kitchen" : "kitchens"}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            <div className="flex gap-1 rounded-full border border-border bg-surface-2 p-1" role="group" aria-label="Dietary filter">
+              <button
+                type="button"
+                aria-pressed={!vegOnly}
+                onClick={() => {
+                  setVegOnly(false);
+                  setPage(1);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  !vegOnly ? "bg-surface text-ink shadow-soft" : "text-muted hover:text-ink"
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                aria-pressed={vegOnly}
+                onClick={() => {
+                  setVegOnly(true);
+                  setPage(1);
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  vegOnly ? "bg-accent text-white shadow-soft" : "text-muted hover:text-ink"
+                }`}
+              >
+                Pure veg
+              </button>
+            </div>
+            {!loading && !error && total > 0 && (
+              <span className="chip bg-brand-soft text-sm text-brand">
+                {total} {total === 1 ? "kitchen" : "kitchens"}
+              </span>
+            )}
+          </div>
         </div>
 
       {loading ? (
@@ -198,8 +324,8 @@ export default function KitchensPage() {
         <EmptyState
           title="No kitchens found"
           description={
-            debouncedSearch
-              ? `No approved kitchens match "${debouncedSearch}".`
+            debouncedSearch || vegOnly
+              ? "No approved kitchens match your current search or filter."
               : "No approved kitchens are listed in Ravet yet. Connect Supabase and approve a kitchen in Admin."
           }
         />
@@ -249,7 +375,16 @@ export default function KitchensPage() {
               </div>
 
               <div className="flex flex-1 flex-col p-5">
-                <h3 className="text-lg font-bold text-ink">{k.name}</h3>
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-lg font-bold text-ink">{k.name}</h3>
+                  <button
+                    type="button"
+                    onClick={() => openMenu(k)}
+                    className="shrink-0 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted hover:border-brand hover:text-brand"
+                  >
+                    Menu
+                  </button>
+                </div>
                 <p className="mt-1 flex items-start gap-1.5 text-sm text-muted">
                   <svg
                     aria-hidden="true"
@@ -283,7 +418,7 @@ export default function KitchensPage() {
                       <button
                         type="button"
                         disabled={subscribing === p.id}
-                        onClick={() => handleSubscribe(k.id, p.id)}
+                        onClick={() => handleSubscribe(k, p)}
                         aria-label={`Subscribe to ${p.name} at ${k.name} for ${formatInr(p.price_paise)}`}
                         className="btn-primary shrink-0 px-4"
                       >
@@ -322,6 +457,72 @@ export default function KitchensPage() {
         </nav>
       )}
       </section>
+
+      {menuModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Daily menu for ${menuModal.kitchen.name}`}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+          onClick={() => setMenuModal(null)}
+        >
+          <div className="card w-full max-w-md p-6 shadow-lift" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-brand">Daily Menu</p>
+                <h2 className="text-xl font-bold text-ink">{menuModal.kitchen.name}</h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close menu preview"
+                onClick={() => setMenuModal(null)}
+                className="btn-secondary min-h-[36px] px-3"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => openMenu(menuModal.kitchen, todayIst())}
+                className={menuModal.date === todayIst() ? "btn-primary min-h-[36px] px-3 text-xs" : "btn-secondary min-h-[36px] px-3 text-xs"}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => openMenu(menuModal.kitchen, tomorrowIst())}
+                className={menuModal.date === tomorrowIst() ? "btn-primary min-h-[36px] px-3 text-xs" : "btn-secondary min-h-[36px] px-3 text-xs"}
+              >
+                Tomorrow
+              </button>
+            </div>
+            <div className="mt-4 space-y-2">
+              {menuModal.loading ? (
+                <SkeletonList rows={2} />
+              ) : menuModal.error ? (
+                <ErrorState message={menuModal.error} onRetry={() => openMenu(menuModal.kitchen, menuModal.date)} />
+              ) : menuModal.items.length === 0 ? (
+                <EmptyState
+                  title="Menu not published yet"
+                  description={`No menu posted for ${menuModal.date}. Owners publish by 8:00 PM IST.`}
+                />
+              ) : (
+                menuModal.items.map((it) => (
+                  <div key={it.id} className="rounded-2xl border border-border bg-canvas px-4 py-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-brand">{it.meal_slot}</p>
+                    <p className="font-semibold text-ink">{it.name}</p>
+                    {it.description && <p className="text-xs text-muted">{it.description}</p>}
+                  </div>
+                ))
+              )}
+              {menuModal.notes && (
+                <p className="rounded-xl bg-surface-2 px-3 py-2 text-xs text-muted">{menuModal.notes}</p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

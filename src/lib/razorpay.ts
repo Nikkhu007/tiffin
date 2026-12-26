@@ -2,6 +2,14 @@ import crypto from "crypto";
 import Razorpay from "razorpay";
 import { withResilience } from "./resilience";
 
+function safeHexEqual(actual: string | null, expected: string): boolean {
+  if (!actual) return false;
+  const sigBuf = Buffer.from(actual, "utf8");
+  const expBuf = Buffer.from(expected, "utf8");
+  if (sigBuf.length !== expBuf.length) return false;
+  return crypto.timingSafeEqual(sigBuf, expBuf);
+}
+
 export function verifyRazorpayWebhookSignature(
   rawBody: string,
   signature: string | null,
@@ -12,11 +20,25 @@ export function verifyRazorpayWebhookSignature(
     .createHmac("sha256", secret)
     .update(rawBody, "utf8")
     .digest("hex");
+  return safeHexEqual(signature, expected);
+}
 
-  const sigBuf = Buffer.from(signature, "utf8");
-  const expBuf = Buffer.from(expected, "utf8");
-  if (sigBuf.length !== expBuf.length) return false;
-  return crypto.timingSafeEqual(sigBuf, expBuf);
+/**
+ * Verifies the Razorpay Checkout client callback signature:
+ * HMAC_SHA256(order_id + "|" + payment_id, RAZORPAY_KEY_SECRET)
+ */
+export function verifyRazorpayPaymentSignature(
+  orderId: string,
+  paymentId: string,
+  signature: string | null,
+  secret: string
+): boolean {
+  if (!orderId || !paymentId || !signature || !secret) return false;
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(`${orderId}|${paymentId}`, "utf8")
+    .digest("hex");
+  return safeHexEqual(signature, expected);
 }
 
 export function getRazorpayClient(): Razorpay | null {

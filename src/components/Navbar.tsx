@@ -73,6 +73,23 @@ function NavIcon({ name, className = "h-5 w-5" }: { name: IconName; className?: 
 
 export function Navbar() {
   const pathname = usePathname();
+  const [signedIn, setSignedIn] = React.useState(false);
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/auth/session", { signal: controller.signal, cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && typeof data.authenticated === "boolean") {
+          setSignedIn(data.authenticated);
+        }
+      })
+      .catch(() => {
+        // fail soft in navbar
+      });
+    return () => controller.abort();
+  }, []);
+
   return (
     <>
       <header className="sticky top-0 z-30 border-b border-border/60 bg-canvas/75 backdrop-blur-xl backdrop-saturate-150">
@@ -112,9 +129,15 @@ export function Navbar() {
 
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <Link href="/login" className="btn-primary min-h-[40px] px-4">
-              Sign in
-            </Link>
+            {signedIn ? (
+              <Link href="/dashboard" className="btn-secondary min-h-[40px] px-4">
+                Account
+              </Link>
+            ) : (
+              <Link href="/login" className="btn-primary min-h-[40px] px-4">
+                Sign in
+              </Link>
+            )}
           </div>
         </div>
       </header>

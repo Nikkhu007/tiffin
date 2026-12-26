@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/States";
 import { useToast } from "@/components/ToastProvider";
+import { FLAGS } from "@/lib/flags";
+import { todayIst } from "@/lib/date";
 
 interface DeliveryItem {
   id: string;
@@ -16,7 +18,7 @@ interface DeliveryItem {
 
 export default function DeliveryPage() {
   const { showToast } = useToast();
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => todayIst());
   const [items, setItems] = useState<DeliveryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +69,30 @@ export default function DeliveryPage() {
     }
   };
 
+  const markAllDelivered = async () => {
+    const pendingIds = items
+      .filter((i) => !i.deliveries?.[0]?.delivered && i.status !== "delivered")
+      .map((i) => i.id);
+    if (pendingIds.length === 0) return;
+    const prev = items;
+    setItems((cur) =>
+      cur.map((d) => ({ ...d, status: "delivered", deliveries: [{ delivered: true }] }))
+    );
+    try {
+      const res = await fetch("/api/deliveries/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription_day_ids: pendingIds, delivered: true }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Bulk update failed");
+      showToast(`Marked ${json.updated} deliveries complete`, "success");
+    } catch (err) {
+      setItems(prev);
+      showToast(err instanceof Error ? err.message : "Bulk update failed — reverted", "error");
+    }
+  };
+
   const doneCount = items.filter((i) => Boolean(i.deliveries?.[0]?.delivered || i.status === "delivered")).length;
 
   return (
@@ -81,17 +107,29 @@ export default function DeliveryPage() {
             </p>
           )}
         </div>
-        <div className="w-full sm:w-auto">
-          <label htmlFor="service-date" className="field-label">
-            Service date
-          </label>
-          <input
-            id="service-date"
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="field sm:w-56"
-          />
+        <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
+          {FLAGS.BULK_DELIVERY && !loading && !error && doneCount < items.length && (
+            <button
+              type="button"
+              onClick={markAllDelivered}
+              title="Mark all pending tiffins for this date as delivered"
+              className="btn-secondary min-h-[44px]"
+            >
+              Mark all delivered
+            </button>
+          )}
+          <div className="w-full sm:w-auto">
+            <label htmlFor="service-date" className="field-label">
+              Service date
+            </label>
+            <input
+              id="service-date"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="field sm:w-56"
+            />
+          </div>
         </div>
       </header>
 
