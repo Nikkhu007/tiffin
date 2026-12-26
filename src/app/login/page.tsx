@@ -139,8 +139,8 @@ export default function LoginPage() {
         linkSent ? (
           <div className="mt-5 space-y-3">
             <p className="text-sm text-ink">
-              Check <span className="font-semibold">{email}</span> for your sign-in link. It works once and
-              expires shortly.
+              Check <span className="font-semibold">{email}</span> for your sign-in link. It works once,
+              expires shortly, and you can open it on any device or browser.
             </p>
             <button
               type="button"
