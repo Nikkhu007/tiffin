@@ -5,6 +5,13 @@ export const phoneSchema = z
   .trim()
   .regex(/^\+91[6-9]\d{9}$/, "Enter a valid Indian phone number (+91XXXXXXXXXX)");
 
+export const emailSchema = z
+  .string()
+  .trim()
+  .min(5, "Enter your email address")
+  .max(254)
+  .email("Enter a valid email address");
+
 export const otpVerifySchema = z.object({
   phone: phoneSchema,
   token: z.string().trim().regex(/^\d{6}$/, "OTP must be 6 digits"),
