@@ -10,7 +10,10 @@ export async function GET(req: NextRequest) {
   const { searchParams, origin } = new URL(req.url);
   const code = searchParams.get("code");
   const requested = searchParams.get("next") || "/dashboard";
-  const next = requested.startsWith("/") ? requested : "/dashboard";
+  // Keep only a same-site path: drop any query string Supabase appended to the
+  // redirect target, and refuse anything that is not a local path.
+  const pathOnly = requested.split("?")[0];
+  const next = pathOnly.startsWith("/") && !pathOnly.startsWith("//") ? pathOnly : "/dashboard";
 
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=missing_code`);
