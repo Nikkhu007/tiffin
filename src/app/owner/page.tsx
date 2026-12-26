@@ -363,35 +363,18 @@ export default function OwnerPage() {
               <p role="alert" className="mt-1.5 text-sm font-medium text-danger">{fieldErrors.kitchen_id[0]}</p>
             )}
           </div>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label htmlFor="service_date" className="field-label">
-                Service date (IST)
-              </label>
-              <input
-                id="service_date"
-                type="date"
-                value={serviceDate}
-                onChange={(e) => setServiceDate(e.target.value)}
-                className="field"
-              />
-              <p className="mt-1.5 text-xs text-muted">{formatReadableDate(serviceDate)}</p>
-            </div>
-            <div>
-              <label htmlFor="meal_slot" className="field-label">
-                Meal slot
-              </label>
-              <select
-                id="meal_slot"
-                value={mealSlot}
-                onChange={(e) => setMealSlot(e.target.value as "breakfast" | "lunch" | "dinner")}
-                className="field"
-              >
-                <option value="breakfast">Breakfast</option>
-                <option value="lunch">Lunch</option>
-                <option value="dinner">Dinner</option>
-              </select>
-            </div>
+          <div>
+            <label htmlFor="service_date" className="field-label">
+              Service date (IST)
+            </label>
+            <input
+              id="service_date"
+              type="date"
+              value={serviceDate}
+              onChange={(e) => setServiceDate(e.target.value)}
+              className="field"
+            />
+            <p className="mt-1.5 text-xs text-muted">{formatReadableDate(serviceDate)}</p>
           </div>
           <div className="space-y-3">
             <p className="field-label mb-0">Menu items</p>
