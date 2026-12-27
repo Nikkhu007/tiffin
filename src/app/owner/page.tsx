@@ -5,6 +5,7 @@ import { useToast } from "@/components/ToastProvider";
 import { FLAGS } from "@/lib/flags";
 import { tomorrowIst, formatReadableDate } from "@/lib/date";
 import { formatInr } from "@/lib/money";
+import { formatLocalDate } from "@/lib/security";
 import { convertImageToWebp } from "@/lib/webp";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -19,6 +20,15 @@ interface OwnerPlan {
   price_paise: number;
 }
 
+interface PendingPayment {
+  id: string;
+  subscription_id: string;
+  amount_paise: number;
+  claimed_at: string;
+  kitchens?: { name?: string } | null;
+  subscriptions?: { start_date?: string; end_date?: string } | null;
+}
+
 interface OwnerKitchen {
   id: string;
   name: string;
@@ -30,6 +40,8 @@ interface OwnerKitchen {
 export default function OwnerPage() {
   const { showToast } = useToast();
   const [kitchens, setKitchens] = useState<OwnerKitchen[]>([]);
+  const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [kitchenId, setKitchenId] = useState("");
   const [serviceDate, setServiceDate] = useState(() => tomorrowIst());
   const [dishName, setDishName] = useState("");
@@ -58,6 +70,36 @@ export default function OwnerPage() {
   const [pMeals, setPMeals] = useState(2);
   const [pRupees, setPRupees] = useState("700");
 
+  const loadPendingPayments = useCallback(async () => {
+    try {
+      const res = await fetch("/api/payments/upi?scope=owner");
+      if (!res.ok) return;
+      const json = await res.json();
+      setPendingPayments((json.items ?? []) as PendingPayment[]);
+    } catch {
+      // owner queue is non-critical for the publish form
+    }
+  }, []);
+
+  const confirmPayment = async (claimId: string) => {
+    setConfirmingId(claimId);
+    try {
+      const res = await fetch("/api/payments/upi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "confirm", claim_id: claimId }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Could not confirm this payment");
+      showToast("Payment confirmed — subscription activated", "success");
+      setPendingPayments((cur) => cur.filter((c) => c.id !== claimId));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Could not confirm this payment", "error");
+    } finally {
+      setConfirmingId(null);
+    }
+  };
+
   const loadKitchens = useCallback(async () => {
     try {
       const res = await fetch("/api/owner/kitchens");
@@ -75,7 +117,8 @@ export default function OwnerPage() {
 
   useEffect(() => {
     void loadKitchens();
-  }, [loadKitchens]);
+    void loadPendingPayments();
+  }, [loadKitchens, loadPendingPayments]);
 
   useEffect(() => {
     if (!FLAGS.DRAFT_AUTOSAVE) return;
@@ -276,6 +319,41 @@ export default function OwnerPage() {
           </button>
         </div>
       </header>
+
+      {pendingPayments.length > 0 && (
+        <section className="card overflow-hidden">
+          <div className="border-b border-border/70 bg-gradient-to-r from-brand-soft to-transparent px-5 py-4 sm:px-6">
+            <h2 className="text-lg font-bold text-ink">Payments to confirm</h2>
+            <p className="mt-1 text-sm text-muted">
+              These students say they paid by UPI. Check the transfer in your UPI app, then mark it received.
+            </p>
+          </div>
+          <ul className="divide-y divide-border/70">
+            {pendingPayments.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+                <div className="min-w-0">
+                  <p className="font-semibold text-ink">
+                    {formatInr(c.amount_paise)} · {c.kitchens?.name || "Your kitchen"}
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted">
+                    Student payment claim · marked paid{" "}
+                    {formatLocalDate(c.claimed_at.slice(0, 10))}
+                    {c.subscriptions?.start_date ? ` · plan starts ${formatLocalDate(c.subscriptions.start_date)}` : ""}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => confirmPayment(c.id)}
+                  disabled={confirmingId === c.id}
+                  className="btn-primary min-h-[40px] shrink-0 px-4 text-sm"
+                >
+                  {confirmingId === c.id ? "Confirming…" : "Mark as received"}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {showKitchenForm && (
         <form onSubmit={createKitchen} className="card space-y-4 p-5 sm:p-6">

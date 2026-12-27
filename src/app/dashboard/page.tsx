@@ -54,9 +54,25 @@ interface NotificationItem {
   created_at: string;
 }
 
+interface UpiClaim {
+  id: string;
+  subscription_id: string;
+  amount_paise: number;
+  status: "pending" | "confirmed" | "rejected";
+  claimed_at: string;
+}
+
+interface PayMethods {
+  razorpay: boolean;
+  upi: { enabled: boolean; qr_url: string | null };
+}
+
 export default function StudentDashboardPage() {
   const { showToast } = useToast();
   const [subs, setSubs] = useState<Subscription[]>([]);
+  const [methods, setMethods] = useState<PayMethods | null>(null);
+  const [claims, setClaims] = useState<UpiClaim[]>([]);
+  const [upiOpen, setUpiOpen] = useState<string | null>(null);
   const [creditBalance, setCreditBalance] = useState(0);
   const [credits, setCredits] = useState<CreditItem[]>([]);
   const [invoices, setInvoices] = useState<PaymentRow[]>([]);
@@ -68,11 +84,13 @@ export default function StudentDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [subRes, credRes, invRes, notifRes] = await Promise.all([
+      const [subRes, credRes, invRes, notifRes, methodRes, claimRes] = await Promise.all([
         fetch("/api/subscriptions"),
         fetch("/api/credits"),
         fetch("/api/invoices"),
         fetch("/api/notifications"),
+        fetch("/api/payments/methods"),
+        fetch("/api/payments/upi?scope=student"),
       ]);
       const subJson = await subRes.json();
       if (!subRes.ok) throw new Error(subJson.error || "Failed to load subscriptions");
@@ -90,6 +108,11 @@ export default function StudentDashboardPage() {
       if (notifRes.ok) {
         const nJson = await notifRes.json();
         setNotifications(nJson.items ?? []);
+      }
+      if (methodRes.ok) setMethods(await methodRes.json());
+      if (claimRes.ok) {
+        const cJson = await claimRes.json();
+        setClaims(cJson.items ?? []);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load your plan");
@@ -181,6 +204,24 @@ export default function StudentDashboardPage() {
     });
     rzp.open();
   };
+
+  const claimUpiPayment = async (sub: Subscription) => {
+    const res = await fetch("/api/payments/upi", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "claim", subscription_id: sub.id }),
+    });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(j.error || "Could not record your payment", "error");
+      return;
+    }
+    showToast("Thanks — waiting for the kitchen to confirm your payment", "success");
+    setUpiOpen(null);
+    void load();
+  };
+
+  const claimFor = (subId: string) => claims.find((c) => c.subscription_id === subId && c.status !== "rejected");
 
   const markNotificationRead = async (id: string) => {
     setNotifications((cur) =>
@@ -285,14 +326,60 @@ export default function StudentDashboardPage() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                {s.status === "pending_payment" && s.payments?.some((p) => p.razorpay_order_id && p.status !== "captured") && (
+                {s.status === "pending_payment" && !claimFor(s.id) && s.payments?.some((p) => p.razorpay_order_id && p.status !== "captured") && (
                   <button type="button" onClick={() => completePayment(s)} className="btn-primary min-h-[36px] px-3 text-xs">
                     Pay now
                   </button>
                 )}
-                <span className="chip bg-accent-soft uppercase tracking-wide text-accent">{s.status}</span>
+                {s.status === "pending_payment" && !claimFor(s.id) && !s.payments?.some((p) => p.razorpay_order_id && p.status !== "captured") && methods?.upi.enabled && (
+                  <button
+                    type="button"
+                    onClick={() => setUpiOpen(upiOpen === s.id ? null : s.id)}
+                    className="btn-primary min-h-[36px] px-3 text-xs"
+                  >
+                    Pay via UPI
+                  </button>
+                )}
+                <span className="chip bg-accent-soft uppercase tracking-wide text-accent">
+                  {claimFor(s.id)?.status === "pending" ? "awaiting confirmation" : s.status}
+                </span>
               </div>
             </div>
+
+            {claimFor(s.id)?.status === "pending" && (
+              <div className="border-t border-border/60 bg-brand-soft/40 px-5 py-4 sm:px-6">
+                <p className="text-sm font-semibold text-ink">Waiting for the kitchen to confirm your payment</p>
+                <p className="mt-1 text-sm text-muted">
+                  You marked this plan as paid on {formatLocalDate(claimFor(s.id)!.claimed_at.slice(0, 10))}. The kitchen
+                  owner checks the UPI transfer and activates your plan — you do not need to do anything else.
+                </p>
+              </div>
+            )}
+
+            {upiOpen === s.id && methods?.upi.qr_url && (
+              <div className="border-t border-border/60 px-5 py-5 sm:px-6">
+                <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+                  <img
+                    src={methods.upi.qr_url}
+                    alt="UPI QR code for this kitchen"
+                    width={224}
+                    height={224}
+                    className="h-56 w-56 shrink-0 rounded-2xl border border-border bg-white p-2"
+                  />
+                  <div className="min-w-0 text-center sm:text-left">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-brand">Pay via UPI</p>
+                    <p className="mt-1 text-3xl font-extrabold text-ink">{formatInr(s.amount_paise)}</p>
+                    <p className="mt-2 text-sm text-muted">
+                      Scan with any UPI app and pay {formatInr(s.amount_paise)}. Then tap the button below — the kitchen
+                      confirms the transfer and activates your plan.
+                    </p>
+                    <button type="button" onClick={() => claimUpiPayment(s)} className="btn-primary mt-4 min-h-[48px] w-full sm:w-auto">
+                      I have paid
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <p className="border-t border-border/60 px-5 pb-1 pt-3 text-xs font-medium text-muted sm:px-6">
               Each skipped day credits {formatInr((s.subscription_days ?? [])[0]?.per_day_value_paise ?? 0)} back to you.
