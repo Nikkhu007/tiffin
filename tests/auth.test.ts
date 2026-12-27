@@ -111,8 +111,24 @@ describe("Auth cookie and route contracts", () => {
     expect(implicitPage).toContain("window.history.replaceState");
 
     const dashboard = read("src/app/dashboard/page.tsx");
-    expect(dashboard).toContain('fetch("/api/auth/signout"');
     expect(dashboard).not.toContain("createSupabaseBrowserClient");
+  });
+
+  it("keeps sign-out in the account menu only, with no second copy in the dashboard header", () => {
+    const navbar = read("src/components/Navbar.tsx");
+    expect(navbar).toContain('fetch("/api/auth/signout"');
+    expect(navbar).toContain("handleSignOut");
+    expect(navbar).not.toContain("createSupabaseBrowserClient");
+
+    const dashboard = read("src/app/dashboard/page.tsx");
+    expect(dashboard.toLowerCase()).not.toContain("signout");
+    expect(dashboard.toLowerCase()).not.toContain("sign out");
+  });
+
+  it("renders the owner daily-menu form only once a kitchen exists", () => {
+    const owner = read("src/app/owner/page.tsx");
+    expect(owner).toContain("{kitchens.length > 0 ? (");
+    expect(owner).toContain("No kitchen yet");
   });
 
   it("attaches cookies directly onto NextResponse in auth route handlers", () => {
