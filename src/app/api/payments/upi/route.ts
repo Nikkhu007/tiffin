@@ -17,6 +17,12 @@ function mapClaimError(message: string): { status: number; error: string } {
   if (message.includes("Subscription not found") || message.includes("Payment claim not found")) {
     return { status: 404, error: "Not found" };
   }
+  if (message.includes("Add a note")) {
+    return { status: 400, error: "Add a note when the amount received is less than the plan amount" };
+  }
+  if (message.includes("Received amount must be")) {
+    return { status: 400, error: "Enter the amount you actually received" };
+  }
   if (message.includes("already active")) {
     return { status: 409, error: "This subscription is already active" };
   }
@@ -37,7 +43,7 @@ export async function GET(req: NextRequest) {
   const scope = req.nextUrl.searchParams.get("scope") === "owner" ? "owner" : "student";
 
   const select =
-    "id, subscription_id, kitchen_id, student_id, amount_paise, method, status, note, claimed_at, confirmed_at, confirmed_by, kitchens(name), subscriptions(start_date, end_date, status)";
+    "id, subscription_id, kitchen_id, student_id, amount_paise, received_paise, method, status, note, claimed_at, confirmed_at, confirmed_by, kitchens(name), subscriptions(start_date, end_date, status, amount_paise)";
 
   let query = supabase.from("payment_claims").select(select).order("claimed_at", { ascending: false }).limit(50);
   if (scope === "student") {
@@ -89,7 +95,19 @@ export async function POST(req: NextRequest) {
     const claimId = typeof body?.claim_id === "string" ? body.claim_id : "";
     if (!claimId) return NextResponse.json({ error: "claim_id is required" }, { status: 400 });
 
-    const { data, error } = await supabase.rpc("confirm_payment_claim", { p_claim_id: claimId });
+    const rawReceived = body?.received_paise;
+    const receivedPaise =
+      rawReceived === undefined || rawReceived === null || rawReceived === "" ? null : Math.round(Number(rawReceived));
+    if (receivedPaise !== null && (!Number.isFinite(receivedPaise) || receivedPaise <= 0)) {
+      return NextResponse.json({ error: "Enter the amount you actually received" }, { status: 400 });
+    }
+    const note = typeof body?.note === "string" ? body.note.slice(0, 200) : null;
+
+    const { data, error } = await supabase.rpc("confirm_payment_claim", {
+      p_claim_id: claimId,
+      p_received_paise: receivedPaise,
+      p_note: note,
+    });
     if (error) {
       const mapped = mapClaimError(error.message || "");
       log("warn", "upi_confirm_failed", { userId: auth.user.id, claimId, reason: error.message });

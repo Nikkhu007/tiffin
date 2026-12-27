@@ -24,6 +24,7 @@ interface PendingPayment {
   id: string;
   subscription_id: string;
   amount_paise: number;
+  received_paise?: number | null;
   claimed_at: string;
   kitchens?: { name?: string } | null;
   subscriptions?: { start_date?: string; end_date?: string } | null;
@@ -42,6 +43,8 @@ export default function OwnerPage() {
   const [kitchens, setKitchens] = useState<OwnerKitchen[]>([]);
   const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [receivedDraft, setReceivedDraft] = useState<Record<string, string>>({});
+  const [noteDraft, setNoteDraft] = useState<Record<string, string>>({});
   const [kitchenId, setKitchenId] = useState("");
   const [serviceDate, setServiceDate] = useState(() => tomorrowIst());
   const [dishName, setDishName] = useState("");
@@ -81,13 +84,13 @@ export default function OwnerPage() {
     }
   }, []);
 
-  const confirmPayment = async (claimId: string) => {
+  const confirmPayment = async (claimId: string, receivedPaise: number, note: string) => {
     setConfirmingId(claimId);
     try {
       const res = await fetch("/api/payments/upi", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "confirm", claim_id: claimId }),
+        body: JSON.stringify({ action: "confirm", claim_id: claimId, received_paise: receivedPaise, note }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Could not confirm this payment");
@@ -329,28 +332,66 @@ export default function OwnerPage() {
             </p>
           </div>
           <ul className="divide-y divide-border/70">
-            {pendingPayments.map((c) => (
-              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
-                <div className="min-w-0">
-                  <p className="font-semibold text-ink">
-                    {formatInr(c.amount_paise)} · {c.kitchens?.name || "Your kitchen"}
-                  </p>
-                  <p className="mt-0.5 text-sm text-muted">
-                    Student payment claim · marked paid{" "}
-                    {formatLocalDate(c.claimed_at.slice(0, 10))}
-                    {c.subscriptions?.start_date ? ` · plan starts ${formatLocalDate(c.subscriptions.start_date)}` : ""}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => confirmPayment(c.id)}
-                  disabled={confirmingId === c.id}
-                  className="btn-primary min-h-[40px] shrink-0 px-4 text-sm"
-                >
-                  {confirmingId === c.id ? "Confirming…" : "Mark as received"}
-                </button>
-              </li>
-            ))}
+            {pendingPayments.map((c) => {
+              const rupees = receivedDraft[c.id] ?? String(Math.round(c.amount_paise / 100));
+              const receivedPaise = Math.round(Number(rupees) * 100);
+              const validAmount = Number.isFinite(receivedPaise) && receivedPaise > 0;
+              const short = validAmount && receivedPaise < c.amount_paise;
+              const note = noteDraft[c.id] ?? "";
+              const canConfirm = validAmount && (!short || note.trim().length > 0) && confirmingId !== c.id;
+              return (
+                <li key={c.id} className="px-5 py-4 sm:px-6">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">
+                      {formatInr(c.amount_paise)} · {c.kitchens?.name || "Your kitchen"}
+                    </p>
+                    <p className="mt-0.5 text-sm text-muted">
+                      Student payment claim · marked paid {formatLocalDate(c.claimed_at.slice(0, 10))}
+                      {c.subscriptions?.start_date ? ` · plan starts ${formatLocalDate(c.subscriptions.start_date)}` : ""}
+                    </p>
+                  </div>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-[9rem_1fr_auto] sm:items-end">
+                    <label className="text-xs font-medium text-muted">
+                      Amount received (₹)
+                      <input
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        value={rupees}
+                        onChange={(e) => setReceivedDraft((d) => ({ ...d, [c.id]: e.target.value }))}
+                        className="field mt-1"
+                      />
+                    </label>
+                    {short ? (
+                      <label className="text-xs font-medium text-muted">
+                        Note (required for a short payment)
+                        <input
+                          value={note}
+                          onChange={(e) => setNoteDraft((d) => ({ ...d, [c.id]: e.target.value }))}
+                          placeholder="e.g. paid ₹700 now, rest promised Friday"
+                          className="field mt-1"
+                        />
+                      </label>
+                    ) : (
+                      <p className="text-xs text-muted">Confirming activates the plan.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => confirmPayment(c.id, receivedPaise, note)}
+                      disabled={!canConfirm}
+                      className="btn-primary min-h-[44px] shrink-0 px-4 text-sm"
+                    >
+                      {confirmingId === c.id ? "Confirming…" : "Mark as received"}
+                    </button>
+                  </div>
+                  {short && (
+                    <p className="mt-2 text-xs font-semibold text-brand">
+                      Short by {formatInr(c.amount_paise - receivedPaise)} — the plan will show as partly paid.
+                    </p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}

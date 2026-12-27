@@ -64,6 +64,53 @@ npm run build       # Production Next.js build
 | Images converted client-side & stored as WebP (<=2 MB) with responsive sizes | `src/lib/webp.ts`, `src/app/owner/page.tsx`, `next.config.mjs`, `supabase/migrations/0003_storage_and_cron.sql` |
 | No secrets in repo; `.env.example` with empty values only | `.env.example`, `.gitignore` |
 
+## Payments: Razorpay, or UPI with owner confirmation
+
+Two payment paths exist. Which one a student sees is decided at runtime, never in the UI code:
+
+- **Razorpay (automated).** Used whenever `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` are set. The subscription is created, an order is opened, the checkout signature is verified server-side, and `/api/payments/verify` (plus the HMAC-checked webhook) marks the payment captured and activates the plan. Nothing about this path changed when UPI was added.
+- **UPI QR (manual).** Used when those keys are absent. `GET /api/payments/methods` reports which path is live.
+
+`GET /api/payments/methods` -> `{ "razorpay": false, "upi": { "enabled": true, "qr_url": "..." } }` on a project without Razorpay keys.
+
+### States
+
+| State | Where it lives | Meaning |
+|---|---|---|
+| `pending_payment`, no claim | `subscriptions.status` | Plan created, nothing paid yet. Student sees the QR and an **I have paid** button. |
+| `pending_payment` + claim `pending` | `payment_claims.status` | Student says they paid. Card shows **awaiting confirmation**; nothing is activated. |
+| `active` + claim `confirmed` | both rows | Owner checked the transfer and marked it received. |
+| `active` + `received_paise < amount_paise` | `payment_claims.received_paise` | Partly paid. The card reads **paid ₹X of ₹Y**, and the shortfall is in `audit_log`. |
+
+A claim never activates anything by itself: `claim_upi_payment()` records the intent and leaves the subscription in `pending_payment`.
+
+### Who can confirm
+
+Only the owner of that kitchen, or a super admin. Enforced in Postgres, not in the browser: `confirm_payment_claim()` is `security definer` and raises `42501` for anyone else, which the API returns as **403**. A student confirming their own claim gets 403, and so does another kitchen's owner. Students can never set or edit the amount received.
+
+The owner's **Mark as received** form is pre-filled with the plan amount. A smaller amount is allowed only with a one-line note explaining the shortfall.
+
+### Where the QR lives
+
+The image is a public object in Supabase Storage (`public-assets/assets/upi-qr.jpg`). The app renders `NEXT_PUBLIC_UPI_QR_URL`, falling back to that object's public URL, so the QR can be swapped either by replacing the object or by pointing the env var somewhere else - no code change, no redeploy of the app code.
+
+```bash
+# swap the image without touching code
+curl -X POST "https://<ref>.supabase.co/storage/v1/object/public-assets/assets/upi-qr.jpg" \
+  -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+  -H "Content-Type: image/jpeg" -H "x-upsert: true" --data-binary @new-qr.jpg
+```
+
+### Files
+
+| Piece | File |
+|---|---|
+| Claims table, RLS, claim/confirm functions | `supabase/migrations/0008_upi_manual_payments.sql`, `0009_upi_amount_received.sql` |
+| Available methods | `src/app/api/payments/methods/route.ts` |
+| Claim, confirm, owner queue | `src/app/api/payments/upi/route.ts` |
+| Student screen | `src/app/dashboard/page.tsx` |
+| Owner screen | `src/app/owner/page.tsx` |
+
 ## External Services / TODOs
 The following require connecting your own free-tier accounts/keys before running live:
 - **Supabase (`pg_cron` + Phone OTP SMS provider):** Enable `pg_cron` and `pg_net` in the Supabase Dashboard (see commented schedule in `supabase/migrations/0003_storage_and_cron.sql`) and configure an SMS provider (e.g. Twilio/MSG91) for Phone OTP.

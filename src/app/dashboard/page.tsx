@@ -58,6 +58,7 @@ interface UpiClaim {
   id: string;
   subscription_id: string;
   amount_paise: number;
+  received_paise?: number | null;
   status: "pending" | "confirmed" | "rejected";
   claimed_at: string;
 }
@@ -341,7 +342,12 @@ export default function StudentDashboardPage() {
                   </button>
                 )}
                 <span className="chip bg-accent-soft uppercase tracking-wide text-accent">
-                  {claimFor(s.id)?.status === "pending" ? "awaiting confirmation" : s.status}
+                  {claimFor(s.id)?.status === "pending"
+                    ? "awaiting confirmation"
+                    : claimFor(s.id)?.status === "confirmed" &&
+                        (claimFor(s.id)?.received_paise ?? s.amount_paise) < s.amount_paise
+                      ? `paid ${formatInr(claimFor(s.id)!.received_paise!)} of ${formatInr(s.amount_paise)}`
+                      : s.status}
                 </span>
               </div>
             </div>
