@@ -43,10 +43,10 @@ const THEME_INIT_SCRIPT = `(function(){try{if(localStorage.getItem('tiffin-theme
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={sans.variable} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
       <body className="min-h-screen font-sans antialiased">
+        {/* Applies the saved theme before first paint. Next owns <head> in the App
+            Router, so this lives in the body rather than in a manual <head>. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <ToastProvider>
           <Navbar />
           <main className="mx-auto w-full max-w-6xl px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 sm:pt-8 md:pb-16 lg:px-8">
